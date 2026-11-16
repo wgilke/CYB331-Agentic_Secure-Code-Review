@@ -1,0 +1,81 @@
+"""
+src/tools/sqlmap_wrapper.py
+Wrapper for sqlmap tool called by the scanner agent.
+"""
+
+import subprocess
+from datetime import datetime, timezone
+from typing import Any, Dict
+
+from src.core.scope_guard import enforce_scope
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+def run_sqlmap(target_url: str, endpoint: str) -> Dict[str, Any]:
+    # Run sqlmap against a single endponint on the local juice shop instance.
+    # Returns a dictionary with the raw output and metadata.
+
+    # Enforce scope before running sqlmap
+    enforce_scope(target_url)
+
+    full_url = f"{target_url}{endpoint}"
+
+    command = [
+        "sqlmap",
+        "-u", full_url,
+        "--batch",
+        "--level=1",
+        "--risk=1",
+        "--timeout=10",
+        "--retries=1",
+        "--threads=1"
+    ]
+
+    start = _now()
+
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=300
+        )
+    except subprocess.TimeoutExpired as e:
+        return {
+            "tool": "sqlmap",
+            "endpoint": endpoint,
+            "command": command,
+            "start": start,
+            "end": _now(),
+            "success": False,
+            "error": "timeout",
+            "stdout": e.stdout or "",
+            "stderr": e.stderr or "",
+        }
+    except FileNotFoundError as e:
+        return {
+            "tool": "sqlmap",
+            "endpoint": endpoint,
+            "command": command,
+            "start": start,
+            "end": _now(),
+            "success": False,
+            "error": "sqlmap not found on PATH",
+            "stdout": e.stdout or "",
+            "stderr": e.stderr or "",
+        }
+
+    return {
+        "tool": "sqlmap",
+        "endpoint": endpoint,
+        "command": command,
+        "start": start,
+        "end": _now(),
+        "success": result.returncode == 0,
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+    }
+    
+    
