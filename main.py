@@ -11,7 +11,7 @@ from src.core.graph import build_graph
 
 def main():
 
-    parser = argparse.ArgumentParser(description="CYB-331 Agentic Remediation Pipeline")
+    parser = argparse.ArgumentParser()
     parser.add_argument("--target", default="http://127.0.0.1:3000", help="Juice Shop URL")
     parser.add_argument("--juice-shop-path", default="./juice-shop-fork", help="Path to local Juice Shop clone")
     args = parser.parse_args()
