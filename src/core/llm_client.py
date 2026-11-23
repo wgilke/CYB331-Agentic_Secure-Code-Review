@@ -1,7 +1,7 @@
 """
 /src/core/llm_client.py
 
-The main pipelime for all agents.
+The main pipeline for all agents.
 """
 
 import os
@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import SystemMessage, HumanMessage
+from typing import Any
 
 load_dotenv()  # Load environment variables from .env file
 
@@ -31,7 +32,7 @@ def get_llm_model():
 
     elif provider == "groq":
         return ChatGroq(
-            model="qwen/qwen3.8-27b",
+            model="openai/gpt-oss-120b",
             api_key=os.getenv("GROQ_API_KEY"),
             max_tokens=10000
         )
@@ -40,7 +41,7 @@ def get_llm_model():
         raise ValueError(f"Unknown LLM Provider: '{provider}'. Please use groq or anthropic in your .env file.")
 
 
-def call_llm(system_prompt: str, user_content: str, agent_name="unknown", parse_json=True) -> str:
+def call_llm(system_prompt: str, user_content: str, agent_name="unknown", parse_json=True) -> Any:
     # Main entry point for calling the LLM.
 
     model = get_llm_model()
@@ -84,7 +85,7 @@ def call_llm(system_prompt: str, user_content: str, agent_name="unknown", parse_
 
     return parsed
 
-def call_llm_with_retry(system_prompt: str, user_content: str, agent_name: str, max_attempts=3, parse_json=True) -> str:
+def call_llm_with_retry(system_prompt: str, user_content: str, agent_name: str, max_attempts=3, parse_json=True) -> Any:
     """
     This uses call_llm() with a retry mechanism to handle JSON parsing errors.
     If the LLM returns invalid JSON, it will retry up to max_attempts times.
@@ -108,7 +109,7 @@ def call_llm_with_retry(system_prompt: str, user_content: str, agent_name: str, 
             )
 
 
-def log_llm_call(agent_name: str, system_prompt: str, user_content: str, raw_text: str, parsed: str) -> None:
+def log_llm_call(agent_name: str, system_prompt: str, user_content: str, raw_text: str, parsed: Any) -> None:
     """
     Appends the returned JSON output from the LLM
     as parsed text to the run.log file
@@ -124,7 +125,7 @@ def log_llm_call(agent_name: str, system_prompt: str, user_content: str, raw_tex
         "user_content": user_content,
         "raw_response": raw_text,
         "parsed_output": parsed,
-        "success": (not parsed == None)
+        "success": parsed is not None
     }
 
 
