@@ -26,6 +26,22 @@ ENDPOINTS = [
     "/rest/order-history",
 ]
 
+ENDPOINT_PARAMS = {
+    "/rest/user/login": {
+        "method": "POST",
+        "data": '{"email":"test@juice-sh.op","password":"test"}',
+        "headers": "Content-Type: application/json",
+    },
+    "/rest/user/reset-password": {
+        "method": "POST",
+        "data": '{"email":"test@juice-sh.op","answer":"test"}',
+        "headers": "Content-Type: application/json",
+    },
+    "/rest/products/search": {
+        "query": "q=juice",
+    },
+}
+
 MAX_ITERATIONS = 6
 
 def scanner_agent(state: AgentState) -> dict:
@@ -106,7 +122,8 @@ def scanner_agent(state: AgentState) -> dict:
 
         # Run the chosen tool on the chosen endpoint
         try:
-            result = TOOL_MAP[tool_name](target, endpoint)
+            params = ENDPOINT_PARAMS.get(endpoint, {})
+            result = TOOL_MAP[tool_name](target, endpoint, **params)
         except Exception as error:
             result = {"success": False, "error": str(error)}
 

@@ -38,7 +38,7 @@ def run_sqlmap(target_url: str, endpoint: str, method: str = "GET",
     if data:
         command.extend(["--data", data])
     if headers:
-        command.extend("--headers", headers)
+        command.extend(["--headers", headers])
 
     # Run the command
     start = _now()
