@@ -5,7 +5,7 @@ Wrapper for sqlmap tool called by the scanner agent.
 
 import subprocess
 from datetime import datetime, timezone
-from typing import Any, Dict
+from typing import Dict, Any
 
 from src.core.scope_guard import enforce_scope
 
@@ -13,7 +13,8 @@ from src.core.scope_guard import enforce_scope
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
-def run_sqlmap(target_url: str, endpoint: str) -> Dict[str, Any]:
+def run_sqlmap(target_url: str, endpoint: str, method: str = "GET", 
+               data: str = None, headers: str = None) -> Dict[str, Any]:
     # Run sqlmap against a single endponint on the local juice shop instance.
     # Returns a dictionary with the raw output and metadata.
 
@@ -22,6 +23,7 @@ def run_sqlmap(target_url: str, endpoint: str) -> Dict[str, Any]:
 
     full_url = f"{target_url}{endpoint}"
 
+    # Build the command
     command = [
         "sqlmap",
         "-u", full_url,
@@ -32,7 +34,13 @@ def run_sqlmap(target_url: str, endpoint: str) -> Dict[str, Any]:
         "--retries=1",
         "--threads=1"
     ]
+    # Add additional data/headers if supplied by the agent
+    if data:
+        command.extend(["--data", data])
+    if headers:
+        command.extend("--headers", headers)
 
+    # Run the command
     start = _now()
 
     try:

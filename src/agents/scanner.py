@@ -1,5 +1,4 @@
 import json
-from typing import Any, Dict, List
 
 from src.core.state import AgentState, log_event, log_decision, log_error
 from src.core.scope_guard import enforce_scope
@@ -58,7 +57,7 @@ def scanner_agent(state: AgentState) -> dict:
     for iteration in range(1, MAX_ITERATIONS + 1):
         # Build a brief summary of past findings
         summary = []
-        for f in findings[-8]:
+        for f in findings[-8:]:
             summary.append({
                 "tool": f.get("tool"),
                 "endpoint": f.get("endpoint"),
@@ -80,6 +79,7 @@ def scanner_agent(state: AgentState) -> dict:
             ),
         })
 
+        decision = None
         try:
             decision = call_llm_with_retry(system_prompt, user_content, agent)
         except Exception as e:
@@ -87,6 +87,7 @@ def scanner_agent(state: AgentState) -> dict:
 
         # log the decision
         record(log_decision(current_state, agent, decision))
+
 
         # Get the agents decision to either run a scan or stop
         action = decision.get("action", "stop")
@@ -115,7 +116,7 @@ def scanner_agent(state: AgentState) -> dict:
             "endpoint": endpoint,
             "iteration": iteration,
         })
-        findings.appened(result)
+        findings.append(result)
         record({"scan_findings": findings})
 
         # Check if the scan succeeded and log the result
