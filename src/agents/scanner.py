@@ -1,0 +1,150 @@
+import json
+
+from src.core.state import AgentState, log_event, log_decision, log_error
+from src.core.scope_guard import enforce_scope
+from src.core.llm_client import call_llm_with_retry, load_prompt
+from src.tools.sqlmap_wrapper import run_sqlmap
+from src.tools.dalfox_wrapper import run_dalfox
+from src.tools.fuxploider_wrapper import run_fuxploider
+
+# Available tools for scanning
+TOOL_MAP = {
+    "sqlmap": run_sqlmap,
+    "dalfox": run_dalfox,
+    "fuxploider": run_fuxploider,
+}
+
+# Candidate endpoints the agent is allowed to choose from
+ENDPOINTS = [
+    "/rest/user/login",
+    "/rest/user/reset-password",
+    "/rest/products/search",
+    "/api/Users",
+    "/api/Products",
+    "/file-upload",
+    "/rest/basket",
+    "/rest/order-history",
+]
+
+ENDPOINT_PARAMS = {
+    "/rest/user/login": {
+        "method": "POST",
+        "data": '{"email":"test@juice-sh.op","password":"test"}',
+        "headers": "Content-Type: application/json",
+    },
+    "/rest/user/reset-password": {
+        "method": "POST",
+        "data": '{"email":"test@juice-sh.op","answer":"test"}',
+        "headers": "Content-Type: application/json",
+    },
+    "/rest/products/search": {
+        "query": "q=juice",
+    },
+}
+
+MAX_ITERATIONS = 6
+
+def scanner_agent(state: AgentState) -> dict:
+
+    agent = "scanner"
+    updates = {}
+    current_state = dict(state)
+
+    def record(change):
+        updates.update(change)
+        current_state.update(change)
+
+    record(log_event(current_state, agent, "Scanner started"))
+
+    try:
+        target = state["target_url"].rstrip("/")
+        enforce_scope(target)
+    except Exception as error:
+            record(log_error(current_state, agent, str(error)))
+                 
+            updates["status"] = "failed"
+            return updates
+    
+    findings = list(state.get("scan_findings", []))
+
+    # Load system prompt
+    system_prompt = load_prompt("scanner_system.txt")
+
+    for iteration in range(1, MAX_ITERATIONS + 1):
+        # Build a brief summary of past findings
+        summary = []
+        for f in findings[-8:]:
+            summary.append({
+                "tool": f.get("tool"),
+                "endpoint": f.get("endpoint"),
+                "success": f.get("success"),
+                "snippet": (f.get("stdout") or "")[:300], 
+            })
+
+        user_content = json.dumps({
+            "target_url": target,
+            "available_tools": list(TOOL_MAP.keys()),
+            "endpoints": ENDPOINTS,
+            "findings_so_far": summary,
+            "iteration": iteration,
+            "max_interations": MAX_ITERATIONS,
+            "instruction": (
+                "Choose the next single tool and single endpoint to scan, "
+                "or decide to stop if further scanning is unlikely to help. "
+                "Prefer endpoints that have not been thoroughly tested yet."
+            ),
+        })
+
+        decision = None
+        try:
+            decision = call_llm_with_retry(system_prompt, user_content, agent)
+        except Exception as e:
+            record(log_error(current_state, agent, f"LLM decision failed: {e}"))
+
+        # log the decision
+        record(log_decision(current_state, agent, decision))
+
+
+        # Get the agents decision to either run a scan or stop
+        action = decision.get("action", "stop")
+        if action == "stop":
+            record(log_event(current_state, agent, "Scanner decided to stop"))
+            break
+
+        # Get the chosen tool and endpoint from the agent
+        tool_name = decision.get("tool")
+        endpoint = decision.get("endpoint")
+
+        # Verify a valid tool/endpoint was chosen
+        if tool_name not in TOOL_MAP or endpoint not in ENDPOINTS:
+            record(log_error(current_state, agent, f"Invalid decision: {decision}"))
+            continue
+
+        # Run the chosen tool on the chosen endpoint
+        try:
+            params = ENDPOINT_PARAMS.get(endpoint, {})
+            result = TOOL_MAP[tool_name](target, endpoint, **params)
+        except Exception as error:
+            result = {"success": False, "error": str(error)}
+
+        result = dict(result)
+        result.update({
+            "tool": tool_name,
+            "endpoint": endpoint,
+            "iteration": iteration,
+        })
+        findings.append(result)
+        record({"scan_findings": findings})
+
+        # Check if the scan succeeded and log the result
+        if result.get("success"):
+            record(log_event(current_state, agent, f"{tool_name} on {endpoint} completed"))
+        else:
+            record(log_error(current_state, agent, f"{tool_name} on {endpoint} failed: {result.get('error')}"))
+
+    # Log that the scanner agent has finsihed and update the shared state
+    record(log_event(current_state, agent, f"Scanner finished after {len(findings)} findings."))
+    updates["status"] = "scan_complete"
+    updates["scan_findings"] = findings
+
+    return updates

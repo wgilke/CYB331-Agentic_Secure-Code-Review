@@ -12,24 +12,30 @@ from src.core.scope_guard import enforce_scope
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
-def run_dalfox(target_url: str, endpoint: str) -> Dict[str, Any]:
+def run_dalfox(target_url: str, endpoint: str, query: str = None) -> Dict[str, Any]:
     # Run dalfox against a single endpoint on the local juice shop instance.
     # Returns a dictionary with the raw output and metadata.
 
     # Enforce scope before running dalfox
     enforce_scope(target_url)
 
+    # Build full url
     full_url = f"{target_url}{endpoint}"
+    if query:
+        full_url += "?" + query
 
+    # Build the command
     command = [
         "dalfox",
-        "url", full_url,
+        "scan",
+        full_url,
         "--silence",
         "--no-color",
-        "--timeout", "10",
-        "--worker", "1",
-    ]
+        "--timeout", "30",
+        "--workers", "5",
+]
 
+    # Run the command
     start = _now()
 
     try:

@@ -19,15 +19,16 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
     # Enforce scope before running fuxploider
     enforce_scope(target_url)
 
+    # Build the full url
     full_url = f"{target_url}{endpoint}"
 
     command = [
         "fuxploider",
         "-u", full_url,
         "--not-regex", ".*",
-        "--timeout", "10",
     ]
 
+    # Run the command
     start = _now()
 
     try:
