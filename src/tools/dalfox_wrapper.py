@@ -31,8 +31,8 @@ def run_dalfox(target_url: str, endpoint: str, query: str = None) -> Dict[str, A
         full_url,
         "--silence",
         "--no-color",
-        "--timeout", "10",
-        "--workers", "1",
+        "--timeout", "30",
+        "--workers", "5",
 ]
 
     # Run the command

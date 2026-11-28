@@ -32,7 +32,8 @@ def run_sqlmap(target_url: str, endpoint: str, method: str = "GET",
         "--risk=1",
         "--timeout=10",
         "--retries=1",
-        "--threads=1"
+        "--threads=1",
+        "--ignore-code=401,500",
     ]
     # Add additional data/headers if supplied by the agent
     if data:
