@@ -18,6 +18,7 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
     # Returns a dictionary with the raw output and metadata.
     # Uses manual form detection because Juice Shop's /file-upload is an API endpoint
     # rather than a classic HTML form page.
+    # Pipes input to suppress remaining interactive prompts (e.g. True Regex for code execution).
 
     # Enforce scope before running fuxploider
     enforce_scope(target_url)
@@ -27,7 +28,7 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
 
     # Juice Shop upload endpoint accepts multipart POST with field name "file".
     # 204 No Content is a common success indicator; use a broad not-regex for obvious failures
-    # and true-regex that can catch acceptance signals. Non-interactive with -y.
+    # and true-regex that can catch acceptance signals. Non-interactive with -y plus piped input.
     command = [
         "fuxploider",
         "-u", full_url,
@@ -49,6 +50,7 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
             command,
             capture_output=True,
             text=True,
+            input="n\n",                   # answer remaining interactive prompts (e.g. True Regex)
             timeout=180
         )
         success = result.returncode == 0
