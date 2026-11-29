@@ -20,6 +20,7 @@ ENDPOINTS = [
     "/rest/products/search",
     "/rest/user/login",
     "/file-upload",
+    "/#/search",
     "/#/track-result",
     "/api/Users",
     "/api/Products",
@@ -35,6 +36,9 @@ ENDPOINT_PARAMS = {
         "headers": "Content-Type: application/json",
     },
     "/file-upload": {},
+    "/#/search": {
+        "query": "q=test",
+    },
     "/#/track-result": {
         "query": "id=test",
     },
