@@ -1,7 +1,6 @@
 """
 src/tools/fuxploider_wrapper.py
 Wrapper for fuxploider tool called by the scanner agent.
-Tuned for OWASP Juice Shop /file-upload endpoint (multipart field "file", frequent 204 responses).
 """
 
 import subprocess
@@ -16,9 +15,6 @@ def _now() -> str:
 def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
     # Run fuxploider against a single file-upload endpoint on the local juice shop instance.
     # Returns a dictionary with the raw output and metadata.
-    # Uses manual form detection because Juice Shop's /file-upload is an API endpoint
-    # rather than a classic HTML form page.
-    # Pipes input to suppress remaining interactive prompts (e.g. True Regex for code execution).
 
     # Enforce scope before running fuxploider
     enforce_scope(target_url)
@@ -26,20 +22,18 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
     # Build the full url
     full_url = f"{target_url}{endpoint}"
 
-    # Juice Shop upload endpoint accepts multipart POST with field name "file".
-    # 204 No Content is a common success indicator; use a broad not-regex for obvious failures
-    # and true-regex that can catch acceptance signals. Non-interactive with -y plus piped input.
+    # Build the command
     command = [
         "fuxploider",
-        "-u", full_url,
-        "-m",                          # manual form detection
-        "--input-name", "file",        # field name used by Juice Shop
-        "--form-action", endpoint,     # direct POST to the endpoint
-        "--not-regex", "error|failed|invalid|denied|forbidden",
-        "--true-regex", "204|No Content|successfully|uploaded|accepted",
-        "-y",                          # non-interactive
-        "-T", "4",                     # modest concurrency
-        "-v",                          # some verbosity for triage
+        "-u", full_url,  # URL
+        "-m",  # Manual form detection
+        "--input-name", "file", # Name of input file
+        "--form-action", endpoint, # Action attribute of the form
+        "--not-regex", "error|failed|invalid|denied|forbidden", # Detect failed requests
+        "--true-regex", "204|No Content|successfully|uploaded|accepted",  # Detect successful requests
+        "-y", # Keep testing after finding a successful entry point
+        "-T", "4", # Number of paralell threads
+        "-v", # Enables verbose logging
     ]
 
     # Run the command
@@ -50,7 +44,7 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
             command,
             capture_output=True,
             text=True,
-            input="n\n",                   # answer remaining interactive prompts (e.g. True Regex)
+            input="n\n",   # Answer any interactive prompts
             timeout=180
         )
         success = result.returncode == 0
@@ -58,12 +52,14 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
         stdout = result.stdout
         stderr = result.stderr
         returncode = result.returncode
+    # Handle if fuxploider times out before completion
     except subprocess.TimeoutExpired as e:
         success = False
         error = "timeout"
         stdout = e.stdout.decode("utf-8", errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
         stderr = e.stderr.decode("utf-8", errors="replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
         returncode = None
+    # Handle if fuxploider is not found on PATH
     except FileNotFoundError as e:
         success = False
         error = "fuxploider not found on PATH"
@@ -71,6 +67,7 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
         stderr = str(e)
         returncode = None
 
+    # Build and return dictionary with the results.
     return {
         "tool": "fuxploider",
         "endpoint": endpoint,
