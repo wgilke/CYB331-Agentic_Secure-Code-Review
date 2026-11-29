@@ -26,6 +26,7 @@ ENDPOINTS = [
     "/api/Products",
 ]
 
+# Extra parameters (query string, method, body, headers) needed by certain endpoints
 ENDPOINT_PARAMS = {
     "/rest/products/search": {
         "query": "q=test",
@@ -46,6 +47,7 @@ ENDPOINT_PARAMS = {
     "/api/Products": {},
 }
 
+# Hard limit on how many tool calls the scanner may make
 MAX_ITERATIONS = 6
 
 def _filter_kwargs(func, params: dict) -> dict:
@@ -57,33 +59,41 @@ def _filter_kwargs(func, params: dict) -> dict:
         return params
 
 def scanner_agent(state: AgentState) -> dict:
+    """
+    Scanning agent for the agentic secure-code review pipeline.
+    Uses an LLM to decide which tool and endpoint to scan next,
+    based on findings collected so far. Raw tool output is stored
+    for the triage agent to parse.
+    """
 
     agent = "scanner"
     updates = {}
     current_state = dict(state)
 
+    # Helper to record state changes and keep a local working copy in sync
     def record(change):
         updates.update(change)
         current_state.update(change)
 
     record(log_event(current_state, agent, "Scanner started"))
 
+    # Validate that the target is a local Juice Shop instance
     try:
         target = state["target_url"].rstrip("/")
         enforce_scope(target)
     except Exception as error:
-            record(log_error(current_state, agent, str(error)))
-                 
-            updates["status"] = "failed"
-            return updates
-    
+        record(log_error(current_state, agent, str(error)))
+        updates["status"] = "failed"
+        return updates
+
+    # Load any findings that already exist in shared state
     findings = list(state.get("scan_findings", []))
 
     # Load system prompt
     system_prompt = load_prompt("scanner_system.txt")
 
     for iteration in range(1, MAX_ITERATIONS + 1):
-        # Build a brief summary of past findings
+        # Build a brief summary of past findings for the LLM
         summary = []
         for f in findings[-8:]:
             stdout = f.get("stdout") or ""
@@ -96,6 +106,7 @@ def scanner_agent(state: AgentState) -> dict:
                 "snippet": stdout[:300],
             })
 
+        # Package the current context for the LLM decision call
         user_content = json.dumps({
             "target_url": target,
             "available_tools": list(TOOL_MAP.keys()),
@@ -117,11 +128,10 @@ def scanner_agent(state: AgentState) -> dict:
         except Exception as e:
             record(log_error(current_state, agent, f"LLM decision failed: {e}"))
 
-        # log the decision
+        # Log the decision
         record(log_decision(current_state, agent, decision))
 
-
-        # Get the agents decision to either run a scan or stop
+        # Get the agent's decision to either run a scan or stop
         action = decision.get("action", "stop")
         if action == "stop":
             record(log_event(current_state, agent, "Scanner decided to stop"))
@@ -146,6 +156,7 @@ def scanner_agent(state: AgentState) -> dict:
         except Exception as error:
             result = {"success": False, "error": str(error)}
 
+        # Attach metadata and store the raw result
         result = dict(result)
         result.update({
             "tool": tool_name,
