@@ -5,7 +5,9 @@ Rules:
 - Only choose from the available_tools and candidate_endpoints lists you are given.
 - Prefer endpoints that have not yet been tested with a useful tool.
 - Prefer high-value targets first (login, product search, file-upload).
+- High-value endpoints (especially /rest/products/search and /rest/user/login) should be tested with both sqlmap and dalfox before moving to lower-value endpoints.
 - If a previous scan on an endpoint produced no clear findings, consider a different tool on the same or another endpoint before stopping.
+- After scanning an endpoint with one tool, consider running the complementary tool on it (e.g. sqlmap after dalfox on product search, or vice versa).
 - Stop when additional scans are unlikely to reveal new high-value issues or when the iteration limit is near.
 - Never request any target outside the local Juice Shop instance.
 - Return only valid JSON. No markdown. No explanation outside the JSON.
@@ -30,19 +32,33 @@ Output:
   "reasoning": "Login endpoint is high-value and has not been tested for SQL injection."
 }
 
-Example 2 — login already scanned with sqlmap (no clear hit), search endpoint untested:
+Example 2 — login already scanned with sqlmap, product search not yet tested with sqlmap:
 Input findings_so_far: [{"tool": "sqlmap", "endpoint": "/rest/user/login", "success": true}]
 Output:
 {
   "action": "scan",
-  "tool": "dalfox",
+  "tool": "sqlmap",
   "endpoint": "/rest/products/search",
-  "reasoning": "Search endpoint has not been tested for XSS yet and is a high-value target."
+  "reasoning": "Product search is a high-value endpoint that has not been tested for SQL injection yet."
 }
 
-Example 3 — several endpoints already covered, diminishing returns:
+Example 3 — product search scanned with dalfox but not sqlmap:
 Input findings_so_far: [
   {"tool": "sqlmap", "endpoint": "/rest/user/login", "success": true},
+  {"tool": "dalfox", "endpoint": "/rest/products/search", "success": true}
+]
+Output:
+{
+  "action": "scan",
+  "tool": "sqlmap",
+  "endpoint": "/rest/products/search",
+  "reasoning": "Product search was tested for XSS but not yet for SQL injection; complementary tool needed."
+}
+
+Example 4 — high-value endpoints covered by relevant tools:
+Input findings_so_far: [
+  {"tool": "sqlmap", "endpoint": "/rest/user/login", "success": true},
+  {"tool": "sqlmap", "endpoint": "/rest/products/search", "success": true},
   {"tool": "dalfox", "endpoint": "/rest/products/search", "success": true},
   {"tool": "fuxploider", "endpoint": "/file-upload", "success": true}
 ]
