@@ -30,7 +30,7 @@ def run_goupload(target_url: str, endpoint: str) -> dict:
     command = [
         "GoUpload",
         "-u", full_url,
-        "-p", "file",          # form field name used by Juice Shop
+        "-p", "file",
         "--tech", "nodejs",
     ]
 
@@ -47,7 +47,7 @@ def run_goupload(target_url: str, endpoint: str) -> dict:
         stdout = result.stdout
         stderr = result.stderr
         returncode = result.returncode
-        error = None
+        error = None if success else f"GoUpload exited with code {result.returncode}"
     except FileNotFoundError:
         success = False
         stdout = ""
