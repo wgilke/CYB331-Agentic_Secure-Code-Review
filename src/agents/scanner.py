@@ -1,4 +1,5 @@
 import json
+import inspect
 
 from src.core.state import AgentState, log_event, log_decision, log_error
 from src.core.scope_guard import enforce_scope
@@ -42,6 +43,14 @@ ENDPOINT_PARAMS = {
 }
 
 MAX_ITERATIONS = 6
+
+def _filter_kwargs(func, params: dict) -> dict:
+    """Only pass keyword arguments that the target function actually accepts."""
+    try:
+        sig = inspect.signature(func)
+        return {k: v for k, v in params.items() if k in sig.parameters}
+    except (ValueError, TypeError):
+        return params
 
 def scanner_agent(state: AgentState) -> dict:
 
@@ -124,9 +133,12 @@ def scanner_agent(state: AgentState) -> dict:
             continue
 
         # Run the chosen tool on the chosen endpoint
+        # Filter kwargs so tools only receive parameters they accept (avoids unexpected keyword errors)
         try:
             params = ENDPOINT_PARAMS.get(endpoint, {})
-            result = TOOL_MAP[tool_name](target, endpoint, **params)
+            func = TOOL_MAP[tool_name]
+            filtered = _filter_kwargs(func, params)
+            result = func(target, endpoint, **filtered)
         except Exception as error:
             result = {"success": False, "error": str(error)}
 
