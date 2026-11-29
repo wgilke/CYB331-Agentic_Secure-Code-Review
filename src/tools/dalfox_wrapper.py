@@ -15,6 +15,7 @@ def _now() -> str:
 def run_dalfox(target_url: str, endpoint: str, query: str = None) -> Dict[str, Any]:
     # Run dalfox against a single endpoint on the local juice shop instance.
     # Returns a dictionary with the raw output and metadata.
+    # Slightly more aggressive defaults for better XSS coverage on Juice Shop.
 
     # Enforce scope before running dalfox
     enforce_scope(target_url)
@@ -24,14 +25,14 @@ def run_dalfox(target_url: str, endpoint: str, query: str = None) -> Dict[str, A
     if query:
         full_url += "?" + query
 
-    # Build the command
+    # Build the command (no --silence so diagnostic output is available)
     command = [
         "dalfox",
         "scan",
         full_url,
         "--no-color",
-        "--timeout", "30",
-        "--workers", "5",
+        "--timeout", "45",
+        "--workers", "8",
     ]
 
     # Run the command
