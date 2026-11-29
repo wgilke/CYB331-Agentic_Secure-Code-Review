@@ -27,13 +27,12 @@ def run_dalfox(target_url: str, endpoint: str, query: str = None) -> Dict[str, A
     # Build the command
     command = [
         "dalfox",
-        "scan",
-        full_url,
-        "--silence",
-        "--no-color",
-        "--timeout", "30",
-        "--workers", "5",
-]
+        "scan", # Tells dalfox to perform a full XSS scan on the url
+        full_url, # URL
+        "--no-color", # Disable color coding in output
+        "--timeout", "45", # Requests timeout after 45 seconds
+        "--workers", "8", # Number of concurrent workers
+    ]
 
     # Run the command
     start = _now()
@@ -50,12 +49,14 @@ def run_dalfox(target_url: str, endpoint: str, query: str = None) -> Dict[str, A
         stdout = result.stdout
         stderr = result.stderr
         returncode = result.returncode
+    # Handle if the tool times out before completion
     except subprocess.TimeoutExpired as e:
         success = False
         error = "timeout"
-        stdout = e.stdout or ""
-        stderr = e.stderr or ""
+        stdout = e.stdout.decode("utf-8", errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        stderr = e.stderr.decode("utf-8", errors="replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
         returncode = None
+    # Handle if the tool is not found on PATH
     except FileNotFoundError as e:
         success = False
         error = "dalfox not found on PATH"
@@ -63,6 +64,7 @@ def run_dalfox(target_url: str, endpoint: str, query: str = None) -> Dict[str, A
         stderr = ""
         returncode = None
 
+    # Build and return dictionary with the tool output
     return {
         "tool": "dalfox",
         "endpoint": endpoint,
