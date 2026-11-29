@@ -20,6 +20,8 @@ def run_sqlmap(target_url: str, endpoint: str, method: str = "GET",
     # Tuned for Juice Shop (SQLite, JSON endpoints) with higher level/risk and explicit DBMS.
     # Accepts optional query string so endpoints like /rest/products/search?q=test work.
     # --flush-session ensures each run starts fresh and does not resume previous findings.
+    # --answers auto-responds to common prompts so the tool confirms the injection and exits
+    # instead of continuing into slow UNION tests that often hit the hard timeout.
 
     # Enforce scope before running sqlmap
     enforce_scope(target_url)
@@ -44,6 +46,7 @@ def run_sqlmap(target_url: str, endpoint: str, method: str = "GET",
         "--ignore-code=401,500",
         "--delay=0.5",
         "--technique=BEUST",
+        "--answers=for the remaining tests, do you want to include all tests for 'SQLite' extending provided level (3) and risk (2) values?=N,injection not exploitable with NULL values. Do you want to try with a random integer value for option '--union-char'?=N",
     ]
     # Add additional data/headers if supplied by the agent
     if data:
@@ -51,8 +54,8 @@ def run_sqlmap(target_url: str, endpoint: str, method: str = "GET",
     if headers:
         command.extend(["--headers", headers])
 
-    # Shorter hard timeout so parameter-less or slow endpoints do not hang the whole test
-    hard_timeout = 180 if (data or query) else 90
+    # Longer hard timeout when data/query is present so login SQLi can finish and print the summary
+    hard_timeout = 300 if (data or query) else 90
 
     # Run the command
     start = _now()
