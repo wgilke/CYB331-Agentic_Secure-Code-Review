@@ -16,30 +16,29 @@ TOOL_MAP = {
 
 # Candidate endpoints the agent is allowed to choose from
 ENDPOINTS = [
-    "/rest/user/login",
-    "/rest/user/reset-password",
     "/rest/products/search",
+    "/rest/user/login",
+    "/file-upload",
+    "/#/track-result",
     "/api/Users",
     "/api/Products",
-    "/file-upload",
-    "/rest/basket",
-    "/rest/order-history",
 ]
 
 ENDPOINT_PARAMS = {
+    "/rest/products/search": {
+        "query": "q=test",
+    },
     "/rest/user/login": {
         "method": "POST",
         "data": '{"email":"test@juice-sh.op","password":"test"}',
         "headers": "Content-Type: application/json",
     },
-    "/rest/user/reset-password": {
-        "method": "POST",
-        "data": '{"email":"test@juice-sh.op","answer":"test"}',
-        "headers": "Content-Type: application/json",
+    "/file-upload": {},
+    "/#/track-result": {
+        "query": "id=test",
     },
-    "/rest/products/search": {
-        "query": "q=juice",
-    },
+    "/api/Users": {},
+    "/api/Products": {},
 }
 
 MAX_ITERATIONS = 6
