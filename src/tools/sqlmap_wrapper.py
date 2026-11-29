@@ -15,22 +15,24 @@ def _now() -> str:
 
 def run_sqlmap(target_url: str, endpoint: str, method: str = "GET", 
                data: str = None, headers: str = None) -> Dict[str, Any]:
-    # Run sqlmap against a single endponint on the local juice shop instance.
+    # Run sqlmap against a single endpoint on the local juice shop instance.
     # Returns a dictionary with the raw output and metadata.
+    # Tuned for Juice Shop (SQLite, JSON endpoints) with higher level/risk and explicit DBMS.
 
     # Enforce scope before running sqlmap
     enforce_scope(target_url)
 
     full_url = f"{target_url}{endpoint}"
 
-    # Build the command
+    # Build the command — raised level/risk and force SQLite for better detection on Juice Shop
     command = [
         "sqlmap",
         "-u", full_url,
         "--batch",
-        "--level=1",
-        "--risk=1",
-        "--timeout=10",
+        "--level=3",
+        "--risk=2",
+        "--dbms=sqlite",
+        "--timeout=15",
         "--retries=1",
         "--threads=1",
         "--ignore-code=401,500",
