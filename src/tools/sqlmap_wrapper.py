@@ -19,6 +19,7 @@ def run_sqlmap(target_url: str, endpoint: str, method: str = "GET",
     # Returns a dictionary with the raw output and metadata.
     # Tuned for Juice Shop (SQLite, JSON endpoints) with higher level/risk and explicit DBMS.
     # Accepts optional query string so endpoints like /rest/products/search?q=test work.
+    # --flush-session ensures each run starts fresh and does not resume previous findings.
 
     # Enforce scope before running sqlmap
     enforce_scope(target_url)
@@ -33,6 +34,7 @@ def run_sqlmap(target_url: str, endpoint: str, method: str = "GET",
         "sqlmap",
         "-u", full_url,
         "--batch",
+        "--flush-session",
         "--level=3",
         "--risk=2",
         "--dbms=sqlite",
