@@ -11,7 +11,7 @@ Rules:
 Return exactly this shape:
 {
   "action": "scan" or "stop",
-  "tool": "sqlmap" or "dalfox" or "fuxploider" or null,
+  "tool": "sqlmap" or "dalfox" or "goupload" or null,
   "endpoint": "/path" or null,
   "reasoning": "short explanation"
 }
@@ -42,7 +42,7 @@ Example 3 — several endpoints already covered, diminishing returns:
 Input findings_so_far: [
   {"tool": "sqlmap", "endpoint": "/rest/user/login", "success": true},
   {"tool": "dalfox", "endpoint": "/rest/products/search", "success": true},
-  {"tool": "fuxploider", "endpoint": "/file-upload", "success": true}
+  {"tool": "goupload", "endpoint": "/file-upload", "success": true}
 ]
 Output:
 {
