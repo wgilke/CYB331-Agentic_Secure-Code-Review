@@ -6,13 +6,13 @@ from src.core.scope_guard import enforce_scope
 from src.core.llm_client import call_llm_with_retry, load_prompt
 from src.tools.sqlmap_wrapper import run_sqlmap
 from src.tools.dalfox_wrapper import run_dalfox
-from src.tools.goupload_wrapper import run_goupload
+from src.tools.fuxploider_wrapper import run_fuxploider
 
 # Available tools for scanning
 TOOL_MAP = {
     "sqlmap": run_sqlmap,
     "dalfox": run_dalfox,
-    "goupload": run_goupload
+    "fuxploider": run_fuxploider
 }
 
 # Candidate endpoints the agent is allowed to choose from
