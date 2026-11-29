@@ -9,10 +9,9 @@ from datetime import datetime, timezone
 from src.core.scope_guard import enforce_scope, ScopeViolationError
 
 def run_goupload(target_url: str, endpoint: str) -> dict:
-    """
-    Run GoUpload against a specific endpoint.
-    Expects the binary 'GoUpload' (or 'goupload') to be on PATH.
-    """
+    # Run goupload against a specific endpoint and return the raw output
+    # Goupload must be on PATH for the wrapper to work.
+    
     full_url = target_url.rstrip("/") + endpoint
 
     try:

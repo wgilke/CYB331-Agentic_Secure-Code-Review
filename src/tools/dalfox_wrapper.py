@@ -53,8 +53,8 @@ def run_dalfox(target_url: str, endpoint: str, query: str = None) -> Dict[str, A
     except subprocess.TimeoutExpired as e:
         success = False
         error = "timeout"
-        stdout = e.stdout or ""
-        stderr = e.stderr or ""
+        stdout = e.stdout.decode("utf-8", errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        stderr = e.stderr.decode("utf-8", errors="replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
         returncode = None
     except FileNotFoundError as e:
         success = False
