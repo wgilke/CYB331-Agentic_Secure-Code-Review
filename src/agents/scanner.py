@@ -74,11 +74,14 @@ def scanner_agent(state: AgentState) -> dict:
         # Build a brief summary of past findings
         summary = []
         for f in findings[-8:]:
+            stdout = f.get("stdout") or ""
+            if isinstance(stdout, bytes):
+                stdout = stdout.decode("utf-8", errors="replace")
             summary.append({
                 "tool": f.get("tool"),
                 "endpoint": f.get("endpoint"),
                 "success": f.get("success"),
-                "snippet": (f.get("stdout") or "")[:300], 
+                "snippet": stdout[:300],
             })
 
         user_content = json.dumps({
