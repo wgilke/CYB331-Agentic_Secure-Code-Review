@@ -1,4 +1,5 @@
 import json
+import re
 
 from src.core.state import AgentState, log_event, log_decision, log_error
 from src.core.scope_guard import enforce_scope
@@ -43,6 +44,94 @@ ENDPOINT_PARAMS = {
 
 MAX_ITERATIONS = 6
 
+def _extract_vulnerabilities(result: dict) -> list:
+    """Parse raw tool output into structured vulnerability candidates for triage."""
+    vulns = []
+    tool = result.get("tool")
+    endpoint = result.get("endpoint")
+    stdout = (result.get("stdout") or "").lower()
+    stderr = (result.get("stderr") or "").lower()
+    combined = stdout + "\n" + stderr
+
+    # sqlmap indicators
+    if tool == "sqlmap":
+        if any(k in combined for k in ["injectable", "sql injection", "parameter is vulnerable", "back-end dbms"]):
+            severity = "High"
+            if "time-based" in combined or "boolean-based" in combined:
+                severity = "High"
+            vulns.append({
+                "tool": tool,
+                "endpoint": endpoint,
+                "type": "SQL Injection",
+                "cwe": "CWE-89",
+                "owasp": "A03:2021 Injection",
+                "severity": severity,
+                "evidence": (result.get("stdout") or "")[:500],
+                "confidence": "medium",
+                "notes": "Detected via sqlmap keyword match; verify with payload."
+            })
+        elif "does not seem to be injectable" not in combined and result.get("success"):
+            # Partial signal from error patterns
+            if "500" in combined or "sqlite" in combined:
+                vulns.append({
+                    "tool": tool,
+                    "endpoint": endpoint,
+                    "type": "Potential SQL Injection",
+                    "cwe": "CWE-89",
+                    "owasp": "A03:2021 Injection",
+                    "severity": "Medium",
+                    "evidence": (result.get("stdout") or "")[:500],
+                    "confidence": "low",
+                    "notes": "Error responses or DBMS hints; needs manual confirmation."
+                })
+
+    # dalfox indicators
+    elif tool == "dalfox":
+        if any(k in combined for k in ["xss found", "reflected", "stored xss", "poc"]):
+            count_match = re.search(r"xss found (\d+)", combined)
+            count = int(count_match.group(1)) if count_match else 1
+            if count > 0:
+                vulns.append({
+                    "tool": tool,
+                    "endpoint": endpoint,
+                    "type": "Cross-Site Scripting (XSS)",
+                    "cwe": "CWE-79",
+                    "owasp": "A03:2021 Injection",
+                    "severity": "High",
+                    "evidence": (result.get("stdout") or "")[:500],
+                    "confidence": "medium",
+                    "notes": f"dalfox reported {count} XSS finding(s)."
+                })
+
+    # goupload / file upload indicators
+    elif tool == "goupload":
+        if any(k in combined for k in ["vulnerable", "critical", "high", "upload successful", "webshell"]):
+            vulns.append({
+                "tool": tool,
+                "endpoint": endpoint,
+                "type": "Unrestricted File Upload",
+                "cwe": "CWE-434",
+                "owasp": "A04:2021 Insecure Design",
+                "severity": "High",
+                "evidence": (result.get("stdout") or "")[:500],
+                "confidence": "medium",
+                "notes": "GoUpload flagged potential upload vulnerability."
+            })
+        elif "suspect" in combined and result.get("success") is False:
+            vulns.append({
+                "tool": tool,
+                "endpoint": endpoint,
+                "type": "Potential File Upload Weakness",
+                "cwe": "CWE-434",
+                "owasp": "A04:2021 Insecure Design",
+                "severity": "Medium",
+                "evidence": (result.get("stdout") or "")[:500],
+                "confidence": "low",
+                "notes": "Suspect findings reported; manual review recommended (Juice Shop upload is constrained)."
+            })
+
+    return vulns
+
 def scanner_agent(state: AgentState) -> dict:
 
     agent = "scanner"
@@ -65,6 +154,7 @@ def scanner_agent(state: AgentState) -> dict:
             return updates
     
     findings = list(state.get("scan_findings", []))
+    vulnerabilities = list(state.get("vulnerabilities", []))
 
     # Load system prompt
     system_prompt = load_prompt("scanner_system.txt")
@@ -93,7 +183,8 @@ def scanner_agent(state: AgentState) -> dict:
             "instruction": (
                 "Choose the next single tool and single endpoint to scan, "
                 "or decide to stop if further scanning is unlikely to help. "
-                "Prefer endpoints that have not been thoroughly tested yet."
+                "Prefer endpoints that have not been thoroughly tested yet. "
+                "If a previous scan on an endpoint returned no findings, consider a different tool or a higher-value endpoint."
             ),
         })
 
@@ -138,15 +229,23 @@ def scanner_agent(state: AgentState) -> dict:
         findings.append(result)
         record({"scan_findings": findings})
 
+        # Extract structured vulnerabilities for downstream agents
+        new_vulns = _extract_vulnerabilities(result)
+        if new_vulns:
+            vulnerabilities.extend(new_vulns)
+            record({"vulnerabilities": vulnerabilities})
+            record(log_event(current_state, agent, f"Extracted {len(new_vulns)} candidate vulnerability(ies) from {tool_name} on {endpoint}"))
+
         # Check if the scan succeeded and log the result
         if result.get("success"):
             record(log_event(current_state, agent, f"{tool_name} on {endpoint} completed"))
         else:
             record(log_error(current_state, agent, f"{tool_name} on {endpoint} failed: {result.get('error')}"))
 
-    # Log that the scanner agent has finsihed and update the shared state
-    record(log_event(current_state, agent, f"Scanner finished after {len(findings)} findings."))
+    # Log that the scanner agent has finished and update the shared state
+    record(log_event(current_state, agent, f"Scanner finished after {len(findings)} findings. {len(vulnerabilities)} candidate vulnerabilities extracted."))
     updates["status"] = "scan_complete"
     updates["scan_findings"] = findings
+    updates["vulnerabilities"] = vulnerabilities
 
     return updates
