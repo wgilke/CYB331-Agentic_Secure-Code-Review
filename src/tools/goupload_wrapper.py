@@ -9,9 +9,10 @@ from datetime import datetime, timezone
 from src.core.scope_guard import enforce_scope, ScopeViolationError
 
 def run_goupload(target_url: str, endpoint: str) -> dict:
-    # Run goupload against a specific endpoint and return the raw output
+    # Run goupload against a specific endpoint and return the raw output.
     # Goupload must be on PATH for the wrapper to work.
-    
+    # Timeout increased and basic nodejs tech targeting retained for Juice Shop.
+
     full_url = target_url.rstrip("/") + endpoint
 
     try:
@@ -41,7 +42,7 @@ def run_goupload(target_url: str, endpoint: str) -> dict:
             command,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=180,
         )
         success = result.returncode == 0
         stdout = result.stdout
