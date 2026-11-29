@@ -29,11 +29,11 @@ def run_dalfox(target_url: str, endpoint: str, query: str = None) -> Dict[str, A
         "dalfox",
         "scan",
         full_url,
-        "--silence",
         "--no-color",
         "--timeout", "30",
         "--workers", "5",
-]
+        "--only-poc",
+    ]
 
     # Run the command
     start = _now()
