@@ -34,6 +34,7 @@ def run_sqlmap(target_url: str, endpoint: str, method: str = "GET",
         "--retries=1",
         "--threads=1",
         "--ignore-code=401,500",
+        "--delay=1",
     ]
     # Add additional data/headers if supplied by the agent
     if data:
@@ -49,7 +50,7 @@ def run_sqlmap(target_url: str, endpoint: str, method: str = "GET",
             command,
             capture_output=True,
             text=True,
-            timeout=300
+            timeout=600
         )
     except subprocess.TimeoutExpired as e:
         return {
@@ -86,5 +87,3 @@ def run_sqlmap(target_url: str, endpoint: str, method: str = "GET",
         "stdout": result.stdout,
         "stderr": result.stderr,
     }
-    
-    
