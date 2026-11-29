@@ -1,6 +1,7 @@
 """
 src/tools/fuxploider_wrapper.py
 Wrapper for fuxploider tool called by the scanner agent.
+Tuned for OWASP Juice Shop /file-upload endpoint (multipart field "file", frequent 204 responses).
 """
 
 import subprocess
@@ -15,6 +16,8 @@ def _now() -> str:
 def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
     # Run fuxploider against a single file-upload endpoint on the local juice shop instance.
     # Returns a dictionary with the raw output and metadata.
+    # Uses manual form detection because Juice Shop's /file-upload is an API endpoint
+    # rather than a classic HTML form page.
 
     # Enforce scope before running fuxploider
     enforce_scope(target_url)
@@ -22,10 +25,20 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
     # Build the full url
     full_url = f"{target_url}{endpoint}"
 
+    # Juice Shop upload endpoint accepts multipart POST with field name "file".
+    # 204 No Content is a common success indicator; use a broad not-regex for obvious failures
+    # and true-regex that can catch acceptance signals. Non-interactive with -y.
     command = [
         "fuxploider",
         "-u", full_url,
-        "--not-regex", ".*",
+        "-m",                          # manual form detection
+        "--input-name", "file",        # field name used by Juice Shop
+        "--form-action", endpoint,     # direct POST to the endpoint
+        "--not-regex", "error|failed|invalid|denied|forbidden",
+        "--true-regex", "204|No Content|successfully|uploaded|accepted",
+        "-y",                          # non-interactive
+        "-T", "4",                     # modest concurrency
+        "-v",                          # some verbosity for triage
     ]
 
     # Run the command
@@ -36,7 +49,7 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
             command,
             capture_output=True,
             text=True,
-            timeout=300
+            timeout=180
         )
         success = result.returncode == 0
         error = None
@@ -46,8 +59,8 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
     except subprocess.TimeoutExpired as e:
         success = False
         error = "timeout"
-        stdout = e.stdout or ""
-        stderr = e.stderr or ""
+        stdout = e.stdout.decode("utf-8", errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        stderr = e.stderr.decode("utf-8", errors="replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
         returncode = None
     except FileNotFoundError as e:
         success = False
