@@ -14,17 +14,21 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 def run_sqlmap(target_url: str, endpoint: str, method: str = "GET", 
-               data: str = None, headers: str = None) -> Dict[str, Any]:
+               data: str = None, headers: str = None, query: str = None) -> Dict[str, Any]:
     # Run sqlmap against a single endpoint on the local juice shop instance.
     # Returns a dictionary with the raw output and metadata.
     # Tuned for Juice Shop (SQLite, JSON endpoints) with higher level/risk and explicit DBMS.
+    # Accepts optional query string so endpoints like /rest/products/search?q=test work.
 
     # Enforce scope before running sqlmap
     enforce_scope(target_url)
 
     full_url = f"{target_url}{endpoint}"
+    if query:
+        full_url += "?" + query
 
     # Build the command — raised level/risk and force SQLite for better detection on Juice Shop
+    # Reduced delay and overall timeout for faster test runs; still aggressive enough for known Juice Shop SQLi
     command = [
         "sqlmap",
         "-u", full_url,
@@ -32,17 +36,21 @@ def run_sqlmap(target_url: str, endpoint: str, method: str = "GET",
         "--level=3",
         "--risk=2",
         "--dbms=sqlite",
-        "--timeout=15",
+        "--timeout=10",
         "--retries=1",
         "--threads=1",
         "--ignore-code=401,500",
-        "--delay=1",
+        "--delay=0.5",
+        "--technique=BEUST",
     ]
     # Add additional data/headers if supplied by the agent
     if data:
         command.extend(["--data", data])
     if headers:
         command.extend(["--headers", headers])
+
+    # Shorter hard timeout so parameter-less or slow endpoints do not hang the whole test
+    hard_timeout = 180 if (data or query) else 90
 
     # Run the command
     start = _now()
@@ -52,7 +60,7 @@ def run_sqlmap(target_url: str, endpoint: str, method: str = "GET",
             command,
             capture_output=True,
             text=True,
-            timeout=600
+            timeout=hard_timeout
         )
     except subprocess.TimeoutExpired as e:
         return {
