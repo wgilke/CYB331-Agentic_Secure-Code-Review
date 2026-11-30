@@ -21,28 +21,67 @@ from src.tools import dalfox_wrapper, sqlmap_wrapper
 REQUIRED_KEYS = {"file_path", "before", "after", "explanation"}
 VULN_REQUIRED_KEYS = {"tool", "endpoint", "file_path"}
 
-RESTART_CMDS = [["npm", "run", "build:server"]]
-
 # tool name -> (wrapper, text meaning "still vulnerable")
 VERIFY_TOOLS = {
     "sqlmap": (sqlmap_wrapper.run_sqlmap, ["is vulnerable", "identified the following injection point"]),
     "dalfox": (dalfox_wrapper.run_dalfox, ["[poc]", "[v]"]),
 }
 
-# function to restart Juice Shop
-def restart_juice_shop(juice_shop_path, probe_url, timeout = 70):  
-    for command in RESTART_CMDS:
-        subprocess.run(command, cwd = juice_shop_path, check = True, capture_output = True)
+def restart_juice_shop(juice_shop_path, probe_url, timeout=90):
+    """
+    Stop any running Juice Shop Node process, rebuild, then start it again
+    and wait until it responds.
+    """
+    # Print stopping process to the terminal
+    print("[REMEDIATOR] Stopping existing Juice Shop process...")
 
-    time.sleep(3)
+    # Kill any node process whose command line contains "juice-shop"
+    # (works for `npm start` / `node build/app` launched from the fork)
+    try:
+        subprocess.run(
+            ["pkill", "-f", "juice-shop"],
+            check=False,          # don't fail if nothing was running
+            capture_output=True,
+        )
+    except Exception as e:
+        # Print pkill warning to the terminal
+        print(f"[REMEDIATOR] pkill warning: {e}")
+
+    time.sleep(2)  # give the process a moment to exit
+
+    # Print rebuild start to the terminal
+    print("[REMEDIATOR] Rebuilding server...")
+    subprocess.run(
+        ["npm", "run", "build:server"],
+        cwd=juice_shop_path,
+        check=True,
+        capture_output=True,
+    )
+
+    # Print start to the terminal
+    print("[REMEDIATOR] Starting Juice Shop...")
+    # Start in the background so the remediator can continue
+    subprocess.Popen(
+        ["npm", "start"],
+        cwd=juice_shop_path,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,   # detach so it survives if the parent exits
+    )
+
+    # Wait until the server answers
     deadline = time.time() + timeout
-    # probe the base URL until it responds or the timeout expires
     while time.time() < deadline:
         try:
-            urllib.request.urlopen(probe_url, timeout = 3).close()
+            urllib.request.urlopen(probe_url, timeout=3).close()
+            # Print success to the terminal
+            print("[REMEDIATOR] Juice Shop is back up")
             return True
         except Exception:
             time.sleep(3)
+
+    # Print failure to the terminal
+    print("[REMEDIATOR] Juice Shop did not come back up in time")
     return False
 
 # Verify that the fix worked by re-scanning the endpoint with the same tool that found the vulnerability
