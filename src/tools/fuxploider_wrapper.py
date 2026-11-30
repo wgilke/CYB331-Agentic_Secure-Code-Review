@@ -3,11 +3,16 @@ src/tools/fuxploider_wrapper.py
 Wrapper for fuxploider tool called by the scanner agent.
 """
 
+import os
+import re
 import subprocess
+import sys
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict
+from urllib.parse import urljoin, urlsplit
 
-from src.core.scope_guard import enforce_scope
+from src.core.scope_guard import ScopeViolationError, enforce_scope
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -19,18 +24,31 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
     # Enforce scope before running fuxploider
     enforce_scope(target_url)
 
-    # Build the full url
-    full_url = f"{target_url}{endpoint}"
+    # Fuxploider resolves the form action as a URL; it must stay local too.
+    parsed_endpoint = urlsplit(endpoint)
+    if (not endpoint.startswith("/") or endpoint.startswith("//")
+            or parsed_endpoint.scheme or parsed_endpoint.netloc
+            or "\\" in endpoint or any(c in endpoint for c in "\r\n\t")):
+        raise ScopeViolationError(f"SCOPE VIOLATION: invalid endpoint {endpoint!r}")
+    full_url = urljoin(target_url.rstrip("/") + "/", endpoint)
+    enforce_scope(full_url)
+
+    script_path = os.environ.get("FUXPLOIDER_PATH")
+    if script_path:
+        script = Path(script_path).expanduser().resolve()
+        executable = [sys.executable, str(script)]
+        cwd = str(script.parent)
+    else:
+        executable = ["fuxploider"]
+        cwd = None
 
     # Build the command
-    command = [
-        "fuxploider",
+    command = executable + [
         "-u", full_url,  # URL
         "-m",  # Manual form detection
         "--input-name", "file", # Name of input file
         "--form-action", endpoint, # Action attribute of the form
-        "--not-regex", "error|failed|invalid|denied|forbidden", # Detect failed requests
-        "--true-regex", "204|No Content|successfully|uploaded|accepted",  # Detect successful requests
+        "--not-regex", "(?i)error|failed|invalid|denied|forbidden",
         "-y", # Keep testing after finding a successful entry point
         "-T", "4", # Number of paralell threads
         "-v", # Enables verbose logging
@@ -44,14 +62,20 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
             command,
             capture_output=True,
             text=True,
-            input="n\n",   # Answer any interactive prompts
+            input="y\n",   # Continue from extension detection to payload testing.
+            cwd=cwd,
             timeout=180
         )
-        success = result.returncode == 0
-        error = None
         stdout = result.stdout
         stderr = result.stderr
         returncode = result.returncode
+        if result.returncode != 0:
+            error = f"fuxploider exited with code {result.returncode}"
+        elif "No valid extension found." in stdout + stderr:
+            error = "No valid extension found; fuxploider stopped before payload testing."
+        else:
+            error = None
+        success = error is None
     # Handle if fuxploider times out before completion
     except subprocess.TimeoutExpired as e:
         success = False
@@ -60,12 +84,18 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
         stderr = e.stderr.decode("utf-8", errors="replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
         returncode = None
     # Handle if fuxploider is not found on PATH
-    except FileNotFoundError as e:
+    except OSError as e:
         success = False
-        error = "fuxploider not found on PATH"
+        error = f"Could not start fuxploider: {e}"
         stdout = ""
         stderr = str(e)
         returncode = None
+
+    # The scanner and triage consume stdout, but fuxploider logs its findings to stderr.
+    combined_output = re.sub(
+        r"\x1b\[[0-?]*[ -/]*[@-~]", "",
+        "\n".join(part for part in (stderr, stdout) if part),
+    )
 
     # Build and return dictionary with the results.
     return {
@@ -77,6 +107,6 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
         "success": success,
         "returncode": returncode,
         "error": error,
-        "stdout": stdout,
+        "stdout": combined_output,
         "stderr": stderr
     }
