@@ -1,0 +1,282 @@
+
+import json
+from typing import Any, Dict
+from urllib.parse import urlsplit
+
+from langchain_core.messages import (
+    SystemMessage,
+    HumanMessage,
+    ToolMessage
+)
+from langchain_core.tools import tool
+
+from src.core.state import (
+    AgentState,
+    log_event,
+    log_decision,
+    log_error
+)
+
+from src.core import llm_client
+
+# Vulnerability classifications
+VULNERABILITIES = {
+    "SQL Injection": {
+        "cwe": "CWE-89",
+        "owasp": "A03:2021 - Injection"
+    },
+    "XSS": {
+        "cwe": "CWE-79",
+        "owasp": "A03:2021 - Injection"
+    },
+    "File Upload": {
+        "cwe": "CWE-434",
+        "owasp": "Requires contextual review"
+    }
+}
+
+
+def normalize_url(url):
+    parsed = urlsplit(url)
+
+    return (
+        parsed.scheme.lower(),
+        parsed.netloc.lower(),
+        parsed.path or "/"
+    )
+
+
+def remove_duplicates(findings):
+    unique = {}
+
+    for finding in findings:
+
+        if not isinstance(finding, dict):
+            continue
+
+        vuln_type = finding.get("type")
+        url = finding.get("url")
+        scanner = finding.get("tool")
+
+        if not vuln_type or not url or not scanner:
+            continue
+
+        key = (
+            vuln_type,
+            normalize_url(url),
+            finding.get("method", "GET").upper(),
+            finding.get("parameter", "")
+        )
+
+        if key in unique:
+            unique[key]["duplicate_count"] += 1
+
+            if scanner not in unique[key]["tools"]:
+                unique[key]["tools"].append(scanner)
+
+            evidence = finding.get("evidence")
+
+            if evidence and evidence not in unique[key]["all_evidence"]:
+                unique[key]["all_evidence"].append(evidence)
+
+            continue
+
+        result = finding.copy()
+
+        result["duplicate_count"] = 1
+        result["tools"] = [scanner]
+        result["all_evidence"] = []
+
+        if finding.get("evidence"):
+            result["all_evidence"].append(finding["evidence"])
+
+        classification = VULNERABILITIES.get(
+            vuln_type,
+            {
+                "cwe": "Unknown",
+                "owasp": "Requires review"
+            }
+        )
+
+        result.update(classification)
+
+        result["status"] = "Needs verification"
+        result["severity"] = finding.get("severity", "Unassessed")
+        result["exploitability"] = finding.get("exploitability", "Unassessed")
+        result["assessment_status"] = "Pending review"
+        unique[key] = result
+
+    return list(unique.values())
+
+
+@tool
+def lookup_classification(vulnerability_type: str) -> dict:
+    """Look up the CWE and OWASP classification of a finding."""
+
+    return VULNERABILITIES.get(
+        vulnerability_type,
+        {
+            "cwe": "Unknown",
+            "owasp": "Requires review"
+        }
+    )
+
+
+@tool
+def review_evidence_quality(
+    evidence_present: bool,
+    independent_review: bool
+) -> dict:
+    """Determine whether a finding requires further human review."""
+
+    if not evidence_present:
+        return {
+            "status": "Insufficient evidence",
+            "review_required": True
+        }
+
+    if not independent_review:
+        return {
+            "status": "Needs verification",
+            "review_required": True
+        }
+
+    return {
+        "status": "Reviewed",
+        "review_required": False
+    }
+
+
+def review_with_llm(findings, state):
+
+    system_prompt = llm_client.load_prompt(
+        "triage_system.txt"
+    )
+
+    summaries = []
+
+    for index, finding in enumerate(findings):
+
+        summaries.append({
+            "id": index,
+            "type": finding.get("type"),
+            "cwe": finding.get("cwe"),
+            "owasp": finding.get("owasp"),
+            "duplicate_count": finding.get(
+                "duplicate_count", 1
+            ),
+            "evidence_present": bool(
+                finding.get("all_evidence")
+            ),
+            "independent_review": False
+        })
+
+    return llm_client.call_llm_with_retry(
+        system_prompt,
+        json.dumps(summaries),
+        "triage"
+    )
+
+
+def triage_agent(state: AgentState) -> Dict[str, Any]:
+
+    updates = {}
+    current_state = dict(state)
+
+    def record(change):
+        updates.update(change)
+        current_state.update(change)
+
+    record(
+        log_event(
+            current_state,
+            "triage",
+            "Triage agent started"
+        )
+    )
+
+    if current_state.get("status") == "failed":
+        return updates
+
+    findings = current_state.get("scan_findings", [])
+
+    if not findings:
+
+        record(
+            log_decision(
+                current_state,
+                "triage",
+                "No findings to review"
+            )
+        )
+
+        record({"vulnerabilities": []})
+
+        return updates
+
+    vulnerabilities = remove_duplicates(findings)
+
+    record(
+        log_decision(
+            current_state,
+            "triage",
+            f"Processed {len(findings)} reports into "
+            f"{len(vulnerabilities)} unique findings"
+        )
+    )
+
+    try:
+
+        if vulnerabilities:
+
+            result = review_with_llm(
+                vulnerabilities,
+                current_state
+            )
+
+            for review in result.get("reviews", []):
+
+                index = review.get("id")
+
+                if (
+                    type(index) is int
+                    and 0 <= index < len(vulnerabilities)
+                ):
+
+                    reasoning = str(
+                        review.get("reasoning", "")
+                    )
+
+                    vulnerabilities[index][
+                        "reasoning"
+                    ] = reasoning
+
+                    record(
+                        log_decision(
+                            current_state,
+                            "triage",
+                            reasoning
+                        )
+                    )
+
+    except Exception as error:
+
+        record(
+            log_error(
+                current_state,
+                "triage",
+                str(error)
+            )
+        )
+
+    record({"vulnerabilities": vulnerabilities})
+
+    record(
+        log_event(
+            current_state,
+            "triage",
+            "Triage agent finished"
+        )
+    )
+
+    return updates
