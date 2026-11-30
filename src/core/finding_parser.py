@@ -3,11 +3,6 @@ src/core/finding_parser.py
 
 Converts raw scanner tool output into structured findings that triage
 and the remediator can consume.
-
-For a class project targeting a known application (OWASP Juice Shop)
-we use endpoint + tool mappings plus simple stdout markers. This is
-sufficient for the three in-scope vulnerability classes and keeps the
-pipeline deterministic for demos.
 """
 
 from typing import Any, Dict, List
