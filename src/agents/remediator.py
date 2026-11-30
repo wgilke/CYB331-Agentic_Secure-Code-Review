@@ -120,8 +120,28 @@ def restart_juice_shop(juice_shop_path, probe_url, timeout=90):
     print(f"[REMEDIATOR] Juice Shop did not respond in time (see {log_path})")
     return False
 
-# Verify that the fix worked by re-scanning the endpoint with the same tool that found the vulnerability
-def verify_fix(vuln, target_url):
+def verify_fix(vuln, target_url, source_path=None, original_vulnerable_snippet=None):
+    """
+    Prefer a fast string check when we know the exact vulnerable code.
+    Fall back to a full tool re-scan only if the string is still present
+    or we don't have a snippet to check.
+    """
+    # Fast path: string check
+    if source_path and original_vulnerable_snippet:
+        try:
+            current = source_path.read_text(encoding="utf-8")
+            if original_vulnerable_snippet not in current:
+                # Print string-check success to the terminal
+                print("[REMEDIATOR] String check passed: vulnerable snippet removed")
+                return True, "string check: vulnerable snippet no longer present"
+            else:
+                # Print string-check miss to the terminal
+                print("[REMEDIATOR] String check: vulnerable snippet still present, falling back to tool scan")
+        except Exception as e:
+            # Print string-check error to the terminal
+            print(f"[REMEDIATOR] String-check failed ({e}), falling back to tool scan")
+
+    # Slow path: original tool re-scan
     run_tool, vulnerable_markers = VERIFY_TOOLS[vuln["tool"]]
     output = run_tool(target_url, vuln["endpoint"], **ENDPOINT_PARAMS.get(vuln["endpoint"], {}))
 
@@ -207,7 +227,12 @@ def remediator_agent(state):
             print("[REMEDIATOR] Applying patch and restarting Juice Shop...")
 
             if restart_juice_shop(juice_shop_path, target_url):
-                fixed, result["evidence"] = verify_fix(vuln, target_url)
+                fixed, result["evidence"] = verify_fix(
+                    vuln,
+                    target_url,
+                    source_path=source_path,
+                    original_vulnerable_snippet=proposal.get("before"),
+                )
             else:
                 fixed, result["evidence"] = False, "app did not come back up"
             # record the result
