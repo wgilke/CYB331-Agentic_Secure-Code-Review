@@ -27,48 +27,85 @@ VERIFY_TOOLS = {
     "dalfox": (dalfox_wrapper.run_dalfox, ["[poc]", "[v]"]),
 }
 
+def _port_pids(port: int = 3000):
+    """Return list of PIDs listening on the given port, or empty list."""
+    try:
+        out = subprocess.check_output(["lsof", "-t", "-i", f":{port}"], text=True, stderr=subprocess.DEVNULL).strip()
+        return [p for p in out.splitlines() if p.strip()]
+    except subprocess.CalledProcessError:
+        return []
+
+def _wait_port_free(port: int = 3000, timeout: int = 15) -> bool:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if not _port_pids(port):
+            return True
+        time.sleep(0.5)
+    return False
+
+def _wait_port_listening(port: int = 3000, timeout: int = 60) -> bool:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if _port_pids(port):
+            return True
+        time.sleep(1)
+    return False
+
 def restart_juice_shop(juice_shop_path, probe_url, timeout=90):
     """
-    Stop any running Juice Shop Node process, rebuild, then start it again
-    and wait until it responds.
+    Kill whatever is listening on port 3000, rebuild, start Juice Shop,
+    and wait until it is both listening and responding to HTTP.
     """
     # Print stopping process to the terminal
-    print("[REMEDIATOR] Stopping existing Juice Shop process...")
+    print("[REMEDIATOR] Stopping process on port 3000...")
 
-    # Kill only node processes related to juice-shop so we don't match the python pipeline
-    try:
-        subprocess.run(
-            ["pkill", "-f", "node.*juice-shop"],
-            check=False,          # don't fail if nothing was running
-            capture_output=True,
-        )
-    except Exception as e:
-        # Print pkill warning to the terminal
-        print(f"[REMEDIATOR] pkill warning: {e}")
+    pids = _port_pids(3000)
+    for pid in pids:
+        try:
+            subprocess.run(["kill", "-9", pid], check=False, capture_output=True)
+            # Print killed pid to the terminal
+            print(f"[REMEDIATOR] Killed PID {pid} on port 3000")
+        except Exception as e:
+            # Print kill warning to the terminal
+            print(f"[REMEDIATOR] Failed to kill PID {pid}: {e}")
 
-    time.sleep(2)  # give the process a moment to exit
+    if not _wait_port_free(3000, timeout=15):
+        # Print port still busy to the terminal
+        print("[REMEDIATOR] Port 3000 still in use after kill attempt")
+        return False
 
     # Print rebuild start to the terminal
     print("[REMEDIATOR] Rebuilding server...")
-    subprocess.run(
-        ["npm", "run", "build:server"],
-        cwd=juice_shop_path,
-        check=True,
-        capture_output=True,
-    )
+    try:
+        subprocess.run(
+            ["npm", "run", "build:server"],
+            cwd=juice_shop_path,
+            check=True,
+            capture_output=True,
+        )
+    except subprocess.CalledProcessError as e:
+        # Print build failure to the terminal
+        print(f"[REMEDIATOR] Build failed: {e}")
+        return False
 
     # Print start to the terminal
     print("[REMEDIATOR] Starting Juice Shop...")
-    # Start in the background so the remediator can continue
+    log_path = "/tmp/juice-shop-restart.log"
+    log_file = open(log_path, "w")
     subprocess.Popen(
         ["npm", "start"],
         cwd=juice_shop_path,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,   # detach so it survives if the parent exits
+        stdout=log_file,
+        stderr=log_file,
+        start_new_session=True,
     )
 
-    # Wait until the server answers
+    if not _wait_port_listening(3000, timeout=45):
+        # Print not listening to the terminal
+        print(f"[REMEDIATOR] Juice Shop did not bind to port 3000 (see {log_path})")
+        return False
+
+    # Wait until the server answers HTTP
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
@@ -77,10 +114,10 @@ def restart_juice_shop(juice_shop_path, probe_url, timeout=90):
             print("[REMEDIATOR] Juice Shop is back up")
             return True
         except Exception:
-            time.sleep(3)
+            time.sleep(2)
 
     # Print failure to the terminal
-    print("[REMEDIATOR] Juice Shop did not come back up in time")
+    print(f"[REMEDIATOR] Juice Shop did not respond in time (see {log_path})")
     return False
 
 # Verify that the fix worked by re-scanning the endpoint with the same tool that found the vulnerability
