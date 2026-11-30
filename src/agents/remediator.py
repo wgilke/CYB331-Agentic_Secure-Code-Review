@@ -21,9 +21,7 @@ from src.tools import dalfox_wrapper, sqlmap_wrapper
 REQUIRED_KEYS = {"file_path", "before", "after", "explanation"}
 VULN_REQUIRED_KEYS = {"tool", "endpoint", "file_path"}
 
-CONTAINER_NAME = "juice-shop"
-
-RESTART_CMDS = [["npm", "run", "build:server"], ["docker", "restart", "-t", "1", CONTAINER_NAME]]
+RESTART_CMDS = [["npm", "run", "build:server"]]
 
 # tool name -> (wrapper, text meaning "still vulnerable")
 VERIFY_TOOLS = {
