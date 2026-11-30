@@ -35,11 +35,10 @@ def restart_juice_shop(juice_shop_path, probe_url, timeout=90):
     # Print stopping process to the terminal
     print("[REMEDIATOR] Stopping existing Juice Shop process...")
 
-    # Kill any node process whose command line contains "juice-shop"
-    # (works for `npm start` / `node build/app` launched from the fork)
+    # Kill only node processes related to juice-shop so we don't match the python pipeline
     try:
         subprocess.run(
-            ["pkill", "-f", "juice-shop"],
+            ["pkill", "-f", "node.*juice-shop"],
             check=False,          # don't fail if nothing was running
             capture_output=True,
         )
