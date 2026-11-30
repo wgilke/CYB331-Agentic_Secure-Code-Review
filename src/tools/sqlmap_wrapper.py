@@ -38,7 +38,7 @@ def run_sqlmap(target_url: str, endpoint: str, method: str = "GET",
         "--retries=1", # Only retry failed requests once
         "--threads=1", # Use only one HTTP thread at a time
         "--ignore-code=401,500", # Continue testing even if there are 401 or 500 errors
-        "--delay=0.5", # Sets delay between HTTP requests
+        "--delay=0.1", # Sets delay between HTTP requests
         "--technique=BEUST", # Limits injection techniques
         "--answers=for the remaining tests, do you want to include all tests for 'SQLite' extending provided level (3) and risk (2) values?=N,injection not exploitable with NULL values. Do you want to try with a random integer value for option '--union-char'?=N",
     ]
