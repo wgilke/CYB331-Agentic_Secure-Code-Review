@@ -14,7 +14,7 @@ from src.core.state import (
 from src.core import llm_client
 
 
-# Vulnerability classifications
+# Maps vulnerability types to their CWE and OWASP classifications.
 VULNERABILITIES = {
     "SQL Injection": {
         "cwe": "CWE-89",
@@ -31,6 +31,7 @@ VULNERABILITIES = {
 }
 
 
+# Normalizes URLs to maintain consistency when identifying duplicates.
 def normalize_url(url):
 
     parsed = urlsplit(url)
@@ -42,6 +43,8 @@ def normalize_url(url):
     )
 
 
+# Separates structured findings from invalid, failed, or unstructured
+# scanner reports that require manual review.
 def validate_reports(reports):
 
     valid_reports = []
@@ -89,6 +92,8 @@ def validate_reports(reports):
     return valid_reports, review_reports
 
 
+# Removes duplicate findings while preserving supporting evidence,
+# scanner information, and vulnerability classifications.
 def remove_duplicates(findings):
 
     unique = {}
@@ -105,6 +110,8 @@ def remove_duplicates(findings):
         if not vuln_type or not url or not scanner:
             continue
 
+        # Use a composite key so findings involving different
+        # methods or parameters are not incorrectly combined.
         key = (
             vuln_type,
             normalize_url(url),
@@ -112,6 +119,8 @@ def remove_duplicates(findings):
             str(finding.get("parameter") or "")
         )
 
+        # Merge duplicate findings while retaining distinct
+        # scanner names and supporting evidence.
         if key in unique:
 
             unique[key]["duplicate_count"] += 1
@@ -212,6 +221,8 @@ def review_evidence_quality(
     }
 
 
+# Prepares structured finding summaries and submits them to the
+# shared LLM client for evidence quality review.
 def review_with_llm(findings, state):
 
     system_prompt = llm_client.load_prompt(
@@ -243,11 +254,15 @@ def review_with_llm(findings, state):
     )
 
 
+# Main triage agent responsible for validating, deduplicating,
+# classifying, and reviewing findings received from the scanner.
 def triage_agent(state: AgentState) -> Dict[str, Any]:
 
     updates = {}
     current_state = dict(state)
 
+    # Maintain a local working state while returning only modified
+    # fields to avoid overwriting unrelated agent state.
     def record(change):
 
         updates.update(change)
@@ -313,6 +328,8 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
                 current_state
             )
 
+            # Match LLM reviews to their corresponding findings
+            # and validate identifiers before accessing the list.
             for review in result.get("reviews", []):
 
                 index = review.get("id")
@@ -342,6 +359,7 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
                         )
                     )
 
+    # Preserve existing findings if the LLM review fails.
     except Exception as error:
 
         record(

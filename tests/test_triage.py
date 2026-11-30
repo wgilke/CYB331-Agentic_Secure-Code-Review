@@ -10,8 +10,11 @@ from src.agents.triage import (
 )
 
 
+# Tests triage functionality using synthetic scanner reports
+# and mocked LLM responses without running external scanners.
 class TestTriage(unittest.TestCase):
 
+    # Tests handling of empty scanner findings.
     def test_empty_findings(self):
 
         state = {
@@ -24,6 +27,7 @@ class TestTriage(unittest.TestCase):
         self.assertEqual(result["vulnerabilities"], [])
 
 
+    # Ensures the agent returns only modified state fields.
     def test_partial_state_updates(self):
 
         state = {
@@ -38,6 +42,7 @@ class TestTriage(unittest.TestCase):
         self.assertNotIn("scan_findings", result)
 
 
+    # Ensures the original state remains unchanged.
     def test_original_state_unchanged(self):
 
         state = {
@@ -55,6 +60,7 @@ class TestTriage(unittest.TestCase):
         self.assertEqual(state, original_state)
 
 
+    # Tests behavior when the scanner fails.
     def test_failed_scanner(self):
 
         state = {
@@ -67,6 +73,7 @@ class TestTriage(unittest.TestCase):
         self.assertNotIn("vulnerabilities", result)
 
 
+    # Verifies integration with the shared LLM client and prompt loader.
     @patch("src.agents.triage.llm_client.call_llm_with_retry")
     @patch("src.agents.triage.llm_client.load_prompt")
     def test_llm_integration(self, mock_prompt, mock_llm):
@@ -89,6 +96,7 @@ class TestTriage(unittest.TestCase):
         )
 
 
+    # Tests duplicate detection and vulnerability classification.
     def test_duplicate_findings(self):
 
         findings = [
@@ -111,12 +119,14 @@ class TestTriage(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["duplicate_count"], 2)
         self.assertEqual(result[0]["cwe"], "CWE-79")
+
         self.assertEqual(
             result[0]["status"],
             "Needs verification"
         )
 
 
+    # Ensures unstructured reports are flagged for manual review.
     def test_unstructured_report(self):
 
         reports = [{
@@ -132,6 +142,7 @@ class TestTriage(unittest.TestCase):
         self.assertEqual(len(review), 1)
 
 
+    # Tests validation of failed scanner reports.
     def test_failed_report(self):
 
         reports = [{
@@ -146,6 +157,7 @@ class TestTriage(unittest.TestCase):
         self.assertEqual(len(review), 1)
 
 
+    # Tests handling of invalid report formats.
     def test_invalid_report(self):
 
         reports = [
@@ -158,6 +170,72 @@ class TestTriage(unittest.TestCase):
 
         self.assertEqual(len(valid), 0)
         self.assertEqual(len(review), 3)
+
+
+    # Tests full triage processing using synthetic raw scanner metadata.
+    def test_raw_scanner_integration(self):
+
+        state = {
+            "status": "scan_complete",
+            "scan_findings": [{
+                "tool": "mock_scanner",
+                "endpoint": "/sample",
+                "success": True,
+                "stdout": "Synthetic report",
+                "stderr": "",
+                "returncode": 0,
+                "iteration": 1
+            }]
+        }
+
+        original = deepcopy(state)
+
+        result = triage_agent(state)
+
+        self.assertEqual(result["vulnerabilities"], [])
+
+        # Verify that the raw report was flagged for manual review
+        # rather than incorrectly classified as a vulnerability.
+        self.assertTrue(
+            any(
+                "1 reports require manual review"
+                in str(decision)
+                for decision in result.get("decisions", [])
+            )
+        )
+
+        self.assertEqual(state, original)
+        self.assertNotIn("scan_findings", result)
+
+
+    # Tests full triage processing using a synthetic structured finding.
+    def test_structured_finding_integration(self):
+
+        state = {
+            "status": "scan_complete",
+            "scan_findings": [{
+                "type": "XSS",
+                "tool": "mock_scanner",
+                "url": "http://example.test/sample",
+                "endpoint": "/sample",
+                "evidence": "Synthetic finding"
+            }]
+        }
+
+        with patch(
+            "src.agents.triage.review_with_llm",
+            return_value={"reviews": []}
+        ):
+            result = triage_agent(state)
+
+        self.assertEqual(len(result["vulnerabilities"]), 1)
+
+        finding = result["vulnerabilities"][0]
+
+        self.assertEqual(finding["cwe"], "CWE-79")
+        self.assertEqual(finding["severity"], "Unassessed")
+        self.assertEqual(finding["status"], "Needs verification")
+        self.assertEqual(finding["endpoint"], "/sample")
 
 
 if __name__ == "__main__":
