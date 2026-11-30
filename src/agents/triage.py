@@ -323,6 +323,10 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
 
     vulnerabilities = remove_duplicates(valid_reports)
 
+    # Assign stable IDs so the remediator can track each finding
+    for i, v in enumerate(vulnerabilities):
+        v["id"] = f"VULN-{i:03d}"
+
     record(
         log_decision(
             current_state,

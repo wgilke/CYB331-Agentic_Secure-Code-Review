@@ -47,10 +47,11 @@ ENDPOINT_MAP = {
     },
 }
 
-# Markers that indicate a tool actually found something interesting
+# Markers that indicate a tool actually found something interesting.
+# Dalfox markers are strict so the banner/"XSS found 0 XSS" text does not create false positives.
 VULN_MARKERS = {
     "sqlmap": ["is vulnerable", "identified the following injection point", "injectable"],
-    "dalfox": ["[poc]", "[v]", "xss", "vulnerable"],
+    "dalfox": ["[poc]", "[v]"],
     "fuxploider": ["uploaded", "success", "vulnerable", "bypassed"],
 }
 
