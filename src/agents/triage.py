@@ -12,6 +12,7 @@ from src.core.state import (
 )
 
 from src.core import llm_client
+from src.core.finding_parser import parse_scan_findings
 
 
 # Maps vulnerability types to their CWE and OWASP classifications.
@@ -280,9 +281,9 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
 
         return updates
 
-    findings = current_state.get("scan_findings", [])
+    raw_findings = current_state.get("scan_findings", [])
 
-    if not findings:
+    if not raw_findings:
 
         record(
             log_decision(
@@ -296,8 +297,21 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
 
         return updates
 
+    # Convert raw scanner output into structured findings that the rest
+    # of the pipeline expects (type, url, severity, file_path, etc.).
+    target_url = current_state.get("target_url", "http://127.0.0.1:3000")
+    structured_findings = parse_scan_findings(raw_findings, target_url)
+
+    record(
+        log_decision(
+            current_state,
+            "triage",
+            f"Parsed {len(raw_findings)} raw reports into {len(structured_findings)} structured findings"
+        )
+    )
+
     valid_reports, review_reports = validate_reports(
-        findings
+        structured_findings
     )
 
     vulnerabilities = remove_duplicates(valid_reports)
@@ -314,8 +328,7 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
         log_decision(
             current_state,
             "triage",
-            f"Processed {len(findings)} reports into "
-            f"{len(vulnerabilities)} unique findings"
+            f"Processed into {len(vulnerabilities)} unique findings"
         )
     )
 
