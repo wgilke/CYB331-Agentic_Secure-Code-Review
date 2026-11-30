@@ -276,12 +276,17 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
             "Triage agent started"
         )
     )
+    # Print triage start to the terminal
+    print("[TRIAGE] Starting triage agent")
 
     if current_state.get("status") == "failed":
 
         return updates
 
     raw_findings = current_state.get("scan_findings", [])
+
+    # Print number of raw findings to the terminal
+    print(f"[TRIAGE] Received {len(raw_findings)} raw scanner reports")
 
     if not raw_findings:
 
@@ -309,6 +314,8 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
             f"Parsed {len(raw_findings)} raw reports into {len(structured_findings)} structured findings"
         )
     )
+    # Print parsed findings count to the terminal
+    print(f"[TRIAGE] Parsed into {len(structured_findings)} structured findings")
 
     valid_reports, review_reports = validate_reports(
         structured_findings
@@ -331,10 +338,14 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
             f"Processed into {len(vulnerabilities)} unique findings"
         )
     )
+    # Print unique vulnerabilities count to the terminal
+    print(f"[TRIAGE] After validation + dedupe: {len(vulnerabilities)} unique vulnerabilities")
 
     try:
 
         if vulnerabilities:
+            # Print LLM review start to the terminal
+            print("[TRIAGE] Sending findings to LLM for evidence review...")
 
             result = review_with_llm(
                 vulnerabilities,
@@ -392,5 +403,7 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
             "Triage agent finished"
         )
     )
+    # Print triage finish summary to the terminal
+    print(f"[TRIAGE] Finished. {len(vulnerabilities)} vulnerabilities ready for remediation")
 
     return updates

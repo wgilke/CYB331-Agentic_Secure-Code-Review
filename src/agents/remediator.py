@@ -76,11 +76,17 @@ def remediator_agent(state):
     # skip any vulnerabilities that are not high or critical severity, and log how many are being processed
     targets = [v for v in state.get("vulnerabilities", []) if isinstance(v, dict) and str(v.get("severity") or "").lower() in ("high", "critical")]
     state.update(log_event(state, "remediator", f"Processing {len(targets)} high/critical findings"))
+    # Print remediator start to the terminal
+    print("[REMEDIATOR] Starting remediator agent")
+    # Print high/critical count to the terminal
+    print(f"[REMEDIATOR] High/critical findings to process: {len(targets)}")
 
     system_prompt = llm_client.load_prompt("remediator_system.txt")
 
     # main loop checking each vulernability and applying the fix if possible
     for vuln in targets:
+        # Print current vulnerability to the terminal
+        print(f"[REMEDIATOR] Processing {vuln.get('type', 'unknown')} on {vuln.get('endpoint')} (file: {vuln.get('file_path')})")
 
         # a vulnerability missing required fields is skipped instead of crashing
         if not VULN_REQUIRED_KEYS <= vuln.keys():
@@ -110,6 +116,8 @@ def remediator_agent(state):
             user_content = f"Vulnerability:\n{json.dumps(vuln, indent = 2, default = str)}\n\nSource file ({vuln['file_path']}):\n{original_code}"
             proposal = llm_client.call_llm_with_retry(system_prompt, user_content, "remediator")
             state.update(log_decision(state, "remediator", f"{vuln.get('id')}: {proposal.get('explanation')}"))
+            # Print LLM proposal to the terminal
+            print(f"[REMEDIATOR] LLM proposed patch for {vuln.get('file_path')}")
 
             # Validate
             if not REQUIRED_KEYS <= proposal.keys():
@@ -122,12 +130,17 @@ def remediator_agent(state):
             result["applied"] = True
             result["patch"] = {"before": proposal["before"], "after": proposal["after"], "explanation": proposal["explanation"]}
 
+            # Print restart start to the terminal
+            print("[REMEDIATOR] Applying patch and restarting Juice Shop...")
+
             if restart_juice_shop(juice_shop_path, target_url):
                 fixed, result["evidence"] = verify_fix(vuln, target_url)
             else:
                 fixed, result["evidence"] = False, "app did not come back up"
             # record the result
             result["status"] = "resolved" if fixed else "failed_verification"
+            # Print verification result to the terminal
+            print(f"[REMEDIATOR] Verification result: {result['status']}")
 
         except Exception as e:
             result["status"] = "error"
@@ -136,6 +149,8 @@ def remediator_agent(state):
 
         # Roll back anything applied but not verified
         if result["applied"] and result["status"] != "resolved":
+            # Print rollback to the terminal
+            print("[REMEDIATOR] Verification failed – rolling back changes")
             source_path.write_text(original_code, encoding = "utf-8")
             result["applied"] = False
             # catch and log any errors during the rollback restart
@@ -147,5 +162,7 @@ def remediator_agent(state):
         state.update(log_event(state, "remediator", f"{vuln.get('id')} -> {result['status']}"))
         remediations.append(result)
     # return the updated state with remediations, logs, decisions, errors, and a status indicating completion
+    # Print remediator finish summary to the terminal
+    print(f"[REMEDIATOR] Finished. Processed {len(remediations)} items")
     return {"remediations": remediations, "logs": state.get("logs", []), "decisions": state.get("decisions", []),
             "errors": state.get("errors", []), "status": "remediation_complete"}
