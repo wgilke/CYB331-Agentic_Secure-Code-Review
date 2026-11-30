@@ -1,13 +1,7 @@
-
 import json
 from typing import Any, Dict
 from urllib.parse import urlsplit
 
-from langchain_core.messages import (
-    SystemMessage,
-    HumanMessage,
-    ToolMessage
-)
 from langchain_core.tools import tool
 
 from src.core.state import (
@@ -18,6 +12,7 @@ from src.core.state import (
 )
 
 from src.core import llm_client
+
 
 # Vulnerability classifications
 VULNERABILITIES = {
@@ -37,6 +32,7 @@ VULNERABILITIES = {
 
 
 def normalize_url(url):
+
     parsed = urlsplit(url)
 
     return (
@@ -46,7 +42,55 @@ def normalize_url(url):
     )
 
 
+def validate_reports(reports):
+
+    valid_reports = []
+    review_reports = []
+
+    for report in reports:
+
+        if not isinstance(report, dict):
+
+            review_reports.append({
+                "report": report,
+                "reason": "Invalid report format"
+            })
+
+            continue
+
+        if report.get("success") is False:
+
+            review_reports.append({
+                "report": report,
+                "reason": "Scanner execution failed"
+            })
+
+            continue
+
+        required_fields = ("type", "url", "tool")
+
+        if all(
+            isinstance(report.get(field), str)
+            and report[field].strip()
+            for field in required_fields
+        ):
+
+            valid_reports.append(report.copy())
+
+        else:
+
+            review_reports.append({
+                "report": report,
+                "reason": (
+                    "Unstructured report requires manual review"
+                )
+            })
+
+    return valid_reports, review_reports
+
+
 def remove_duplicates(findings):
+
     unique = {}
 
     for finding in findings:
@@ -64,19 +108,25 @@ def remove_duplicates(findings):
         key = (
             vuln_type,
             normalize_url(url),
-            finding.get("method", "GET").upper(),
-            finding.get("parameter", "")
+            str(finding.get("method") or "GET").upper(),
+            str(finding.get("parameter") or "")
         )
 
         if key in unique:
+
             unique[key]["duplicate_count"] += 1
 
             if scanner not in unique[key]["tools"]:
+
                 unique[key]["tools"].append(scanner)
 
             evidence = finding.get("evidence")
 
-            if evidence and evidence not in unique[key]["all_evidence"]:
+            if (
+                evidence
+                and evidence not in unique[key]["all_evidence"]
+            ):
+
                 unique[key]["all_evidence"].append(evidence)
 
             continue
@@ -88,7 +138,10 @@ def remove_duplicates(findings):
         result["all_evidence"] = []
 
         if finding.get("evidence"):
-            result["all_evidence"].append(finding["evidence"])
+
+            result["all_evidence"].append(
+                finding["evidence"]
+            )
 
         classification = VULNERABILITIES.get(
             vuln_type,
@@ -101,9 +154,19 @@ def remove_duplicates(findings):
         result.update(classification)
 
         result["status"] = "Needs verification"
-        result["severity"] = finding.get("severity", "Unassessed")
-        result["exploitability"] = finding.get("exploitability", "Unassessed")
+
+        result["severity"] = finding.get(
+            "severity",
+            "Unassessed"
+        )
+
+        result["exploitability"] = finding.get(
+            "exploitability",
+            "Unassessed"
+        )
+
         result["assessment_status"] = "Pending review"
+
         unique[key] = result
 
     return list(unique.values())
@@ -130,12 +193,14 @@ def review_evidence_quality(
     """Determine whether a finding requires further human review."""
 
     if not evidence_present:
+
         return {
             "status": "Insufficient evidence",
             "review_required": True
         }
 
     if not independent_review:
+
         return {
             "status": "Needs verification",
             "review_required": True
@@ -184,6 +249,7 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
     current_state = dict(state)
 
     def record(change):
+
         updates.update(change)
         current_state.update(change)
 
@@ -196,6 +262,7 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
     )
 
     if current_state.get("status") == "failed":
+
         return updates
 
     findings = current_state.get("scan_findings", [])
@@ -214,7 +281,19 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
 
         return updates
 
-    vulnerabilities = remove_duplicates(findings)
+    valid_reports, review_reports = validate_reports(
+        findings
+    )
+
+    vulnerabilities = remove_duplicates(valid_reports)
+
+    record(
+        log_decision(
+            current_state,
+            "triage",
+            f"{len(review_reports)} reports require manual review"
+        )
+    )
 
     record(
         log_decision(
@@ -250,6 +329,10 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
                     vulnerabilities[index][
                         "reasoning"
                     ] = reasoning
+
+                    vulnerabilities[index][
+                        "review_required"
+                    ] = True
 
                     record(
                         log_decision(
