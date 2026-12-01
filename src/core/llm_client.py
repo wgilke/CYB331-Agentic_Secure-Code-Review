@@ -9,7 +9,6 @@ import json
 from datetime import datetime, timezone
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
-from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import SystemMessage, HumanMessage
 from typing import Any
 
@@ -23,14 +22,7 @@ def get_llm_model():
     provider = os.getenv("LLM_PROVIDER", "groq") # Second parameter is the default provider
 
     
-    if provider == "anthropic":
-        return ChatAnthropic(
-            model="claude-sonnet-5-5",
-            api_key=os.getenv("ANTHROPIC_API_KEY"),
-            max_tokens=15000
-        )
-
-    elif provider == "groq":
+    if provider == "groq":
         return ChatGroq(
             model="openai/gpt-oss-120b",
             api_key=os.getenv("GROQ_API_KEY"),
@@ -38,7 +30,7 @@ def get_llm_model():
         )
 
     else:
-        raise ValueError(f"Unknown LLM Provider: '{provider}'. Please use groq or anthropic in your .env file.")
+        raise ValueError(f"Unknown LLM Provider: '{provider}'. Only Groq is supported.")
 
 
 def call_llm(system_prompt: str, user_content: str, agent_name="unknown", parse_json=True) -> Any:
