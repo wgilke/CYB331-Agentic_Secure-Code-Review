@@ -54,15 +54,7 @@ def call_llm(system_prompt: str, user_content: str, agent_name="unknown", parse_
     # Call the LLM model with the system prompt and user content
     response = model.invoke(messages)
 
-    # Handle both string and list content (Claude can return a list of blocks)
-    content = response.content
-    if isinstance(content, list):
-        raw_text = "".join(
-            block.get("text", "") if isinstance(block, dict) else str(block)
-            for block in content
-        )
-    else:
-        raw_text = content or ""
+    raw_text = response.content
 
     # Clean the raw text from the LLM
     cleaned = raw_text.strip()
