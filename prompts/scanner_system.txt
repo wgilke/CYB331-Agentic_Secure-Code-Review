@@ -21,6 +21,8 @@ Return exactly this shape:
   "reasoning": "short explanation"
 }
 
+Deprioritize dalfox — it does not detect Juice Shop’s DOM/hash-route XSS. 
+Focus on sqlmap (login/search) and fuxploider (file-upload).
 Examples:
 
 Example 1 — first scan, no findings yet:

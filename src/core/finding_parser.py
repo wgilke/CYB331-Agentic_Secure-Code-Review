@@ -56,7 +56,7 @@ VULN_MARKERS = {
         "identified the following injection point",
     ],
     "dalfox": ["[poc]", "[v]"],
-    "fuxploider": ["uploaded", "success", "vulnerable", "bypassed"],
+    "fuxploider": ["are valid", "tried"],
 }
 
 

@@ -44,7 +44,7 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
             command,
             capture_output=True,
             text=True,
-            input="n\n",   # Answer any interactive prompts
+            input="n\nn\n",   # Answer any interactive prompts
             timeout=180
         )
         success = result.returncode == 0
