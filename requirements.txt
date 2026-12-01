@@ -5,3 +5,5 @@ langchain-groq
 langchain-anthropic
 python-dotenv
 pytest
+requests<2.32
+coloredlogs

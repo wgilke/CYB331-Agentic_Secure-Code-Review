@@ -1,4 +1,5 @@
 import json
+import os
 from typing import Any, Dict
 from urllib.parse import urlsplit
 
@@ -12,7 +13,11 @@ from src.core.state import (
 )
 
 from src.core import llm_client
+from src.core.finding_parser import parse_scan_findings
 
+def vprint(msg: str):
+    if os.getenv("VERBOSE") == "1":
+        print(msg)
 
 # Maps vulnerability types to their CWE and OWASP classifications.
 VULNERABILITIES = {
@@ -275,14 +280,17 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
             "Triage agent started"
         )
     )
+    vprint("[TRIAGE] Starting triage agent")
 
     if current_state.get("status") == "failed":
 
         return updates
 
-    findings = current_state.get("scan_findings", [])
+    raw_findings = current_state.get("scan_findings", [])
 
-    if not findings:
+    vprint(f"[TRIAGE] Received {len(raw_findings)} raw scanner reports")
+
+    if not raw_findings:
 
         record(
             log_decision(
@@ -296,11 +304,29 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
 
         return updates
 
+    # Convert raw scanner output into structured findings that the rest
+    # of the pipeline expects (type, url, severity, file_path, etc.).
+    target_url = current_state.get("target_url", "http://127.0.0.1:3000")
+    structured_findings = parse_scan_findings(raw_findings, target_url)
+
+    record(
+        log_decision(
+            current_state,
+            "triage",
+            f"Parsed {len(raw_findings)} raw reports into {len(structured_findings)} structured findings"
+        )
+    )
+    vprint(f"[TRIAGE] Parsed into {len(structured_findings)} structured findings")
+
     valid_reports, review_reports = validate_reports(
-        findings
+        structured_findings
     )
 
     vulnerabilities = remove_duplicates(valid_reports)
+
+    # Assign stable IDs so the remediator can track each finding
+    for i, v in enumerate(vulnerabilities):
+        v["id"] = f"VULN-{i:03d}"
 
     record(
         log_decision(
@@ -314,14 +340,15 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
         log_decision(
             current_state,
             "triage",
-            f"Processed {len(findings)} reports into "
-            f"{len(vulnerabilities)} unique findings"
+            f"Processed into {len(vulnerabilities)} unique findings"
         )
     )
+    vprint(f"[TRIAGE] After validation + dedupe: {len(vulnerabilities)} unique vulnerabilities")
 
     try:
 
         if vulnerabilities:
+            vprint("[TRIAGE] Sending findings to LLM for evidence review...")
 
             result = review_with_llm(
                 vulnerabilities,
@@ -379,5 +406,6 @@ def triage_agent(state: AgentState) -> Dict[str, Any]:
             "Triage agent finished"
         )
     )
+    vprint(f"[TRIAGE] Finished. {len(vulnerabilities)} vulnerabilities ready for remediation")
 
     return updates
