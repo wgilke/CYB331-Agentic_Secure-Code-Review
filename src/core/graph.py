@@ -19,14 +19,20 @@ def run_scope_check(state: AgentState) -> Dict[str, Any]:
     """
     Validates that the target is a local Juice Shop instance
     """
+    # Print scope check start to the terminal
+    print("[SCOPE] Checking that target is a local Juice Shop instance...")
     try:
         enforce_scope(state["target_url"])
     except ScopeViolationError as e:
+        # Print scope check failure to the terminal
+        print(f"[SCOPE] Scope check FAILED: {e}")
         return {
             **log_error(state, "scope_check", str(e)),
             "status": "failed",
         }
 
+    # Print scope check success to the terminal
+    print(f"[SCOPE] Scope check passed for {state['target_url']}")
     return {
         **log_event(state, "scope_check", f"Scope validated for {state['target_url']}"),
         "status": "running",
@@ -52,4 +58,7 @@ def build_graph():
     workflow.add_edge("triage", "remediator")
     workflow.add_edge("remediator", END)
 
-    return workflow.compile()
+    compiled = workflow.compile()
+    # Print graph compiled confirmation to the terminal
+    print("[GRAPH] Pipeline graph compiled (scope_check → scanner → triage → remediator)")
+    return compiled

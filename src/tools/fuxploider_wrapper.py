@@ -62,12 +62,16 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
             command,
             capture_output=True,
             text=True,
-            input="y\n",   # Continue from extension detection to payload testing.
-            cwd=cwd,
+            input="n\nn\n",   # Answer any interactive prompts
             timeout=180
         )
-        stdout = result.stdout
-        stderr = result.stderr
+        success = result.returncode == 0
+        error = None
+        stdout = result.stdout or ""
+        stderr = result.stderr or ""
+        text = (stdout + stderr).lower()
+        # Success if exit code is 0 or the detection summary can be found.
+        success = result.returncode == 0 or "are valid" in text or "tried" in text
         returncode = result.returncode
         if result.returncode != 0:
             error = f"fuxploider exited with code {result.returncode}"
