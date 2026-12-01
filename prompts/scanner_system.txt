@@ -21,6 +21,11 @@ Return exactly this shape:
   "reasoning": "short explanation"
 }
 
+Deprioritize dalfox — it does not detect Juice Shop’s DOM/hash-route XSS. 
+Focus on sqlmap (login/search) and fuxploider (file-upload).
+Always test /file-upload with fuxploider at least once before stopping,
+unless the iteration limit is already exhausted.
+
 Examples:
 
 Example 1 — first scan, no findings yet:
@@ -43,7 +48,7 @@ Output:
   "reasoning": "Product search is a high-value endpoint that has not been tested for SQL injection yet."
 }
 
-Example 3 — REST endpoints covered with sqlmap, now test XSS on SPA routes:
+Example 3 — REST endpoints covered with sqlmap, now test file upload:
 Input findings_so_far: [
   {"tool": "sqlmap", "endpoint": "/rest/user/login", "success": true},
   {"tool": "sqlmap", "endpoint": "/rest/products/search", "success": true}
@@ -51,17 +56,15 @@ Input findings_so_far: [
 Output:
 {
   "action": "scan",
-  "tool": "dalfox",
-  "endpoint": "/#/search",
-  "reasoning": "SPA search route is a high-value target for XSS and has not been tested yet."
+  "tool": "fuxploider",
+  "endpoint": "/file-upload",
+  "reasoning": "File upload endpoint is high-value for unrestricted file upload and has not been tested yet."
 }
 
 Example 4 — high-value endpoints covered by relevant tools:
 Input findings_so_far: [
   {"tool": "sqlmap", "endpoint": "/rest/user/login", "success": true},
   {"tool": "sqlmap", "endpoint": "/rest/products/search", "success": true},
-  {"tool": "dalfox", "endpoint": "/#/search", "success": true},
-  {"tool": "dalfox", "endpoint": "/#/track-result", "success": true},
   {"tool": "fuxploider", "endpoint": "/file-upload", "success": true}
 ]
 Output:
