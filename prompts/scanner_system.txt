@@ -24,7 +24,8 @@ Return exactly this shape:
 Deprioritize dalfox — it does not detect Juice Shop’s DOM/hash-route XSS. 
 Focus on sqlmap (login/search) and fuxploider (file-upload).
 Always test /file-upload with fuxploider at least once before stopping,
-unless the iteration limit is already exhausted.
+unless the iteration limit is already exhausted. Do not confuse the final iteration as the limit being reached. 
+On the last allowed iteration, prefer scanning /file-upload with fuxploider if it has not been tested yet.
 
 Examples:
 
