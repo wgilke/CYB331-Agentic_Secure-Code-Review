@@ -10,7 +10,7 @@ structured findings, and the remediator attempts to patch eligible findings.
 - [Triage agent](docs/triage.md)
 - [Remediator agent](docs/remediator.md)
 - [Pipeline output](docs/output.md)
-- [Scanning tools and Groq calls](docs/tools.md)
+- [Scanning tools](docs/tools.md)
 
 The scanner stores raw tool reports. Triage accepts structured reports with
 `type`, `url`, and `tool` fields and records other reports for manual review.
