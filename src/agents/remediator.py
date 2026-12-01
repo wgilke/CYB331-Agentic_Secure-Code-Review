@@ -6,6 +6,7 @@ restart Juice Shop, re-scan, and mark resolved only if the re-scan is clean.
 """
 
 import json
+import os
 import pathlib
 import subprocess
 import time
@@ -17,6 +18,10 @@ from src.core import llm_client
 #use the shared logging helpers
 from src.core.state import log_event, log_decision, log_error
 from src.tools import dalfox_wrapper, sqlmap_wrapper, fuxploider_wrapper
+
+def vprint(msg: str):
+    if os.getenv("VERBOSE") == "1":
+        print(msg)
 
 REQUIRED_KEYS = {"file_path", "before", "after", "explanation"}
 VULN_REQUIRED_KEYS = {"tool", "endpoint", "file_path"}
@@ -57,26 +62,21 @@ def restart_juice_shop(juice_shop_path, probe_url, timeout=90):
     Kill whatever is listening on port 3000, rebuild, start Juice Shop,
     and wait until it is both listening and responding to HTTP.
     """
-    # Print stopping process to the terminal
-    print("[REMEDIATOR] Stopping process on port 3000...")
+    vprint("[REMEDIATOR] Stopping process on port 3000...")
 
     pids = _port_pids(3000)
     for pid in pids:
         try:
             subprocess.run(["kill", "-9", pid], check=False, capture_output=True)
-            # Print killed pid to the terminal
-            print(f"[REMEDIATOR] Killed PID {pid} on port 3000")
+            vprint(f"[REMEDIATOR] Killed PID {pid} on port 3000")
         except Exception as e:
-            # Print kill warning to the terminal
-            print(f"[REMEDIATOR] Failed to kill PID {pid}: {e}")
+            vprint(f"[REMEDIATOR] Failed to kill PID {pid}: {e}")
 
     if not _wait_port_free(3000, timeout=15):
-        # Print port still busy to the terminal
-        print("[REMEDIATOR] Port 3000 still in use after kill attempt")
+        vprint("[REMEDIATOR] Port 3000 still in use after kill attempt")
         return False
 
-    # Print rebuild start to the terminal
-    print("[REMEDIATOR] Rebuilding server...")
+    vprint("[REMEDIATOR] Rebuilding server...")
     try:
         subprocess.run(
             ["npm", "run", "build:server"],
@@ -85,12 +85,10 @@ def restart_juice_shop(juice_shop_path, probe_url, timeout=90):
             capture_output=True,
         )
     except subprocess.CalledProcessError as e:
-        # Print build failure to the terminal
-        print(f"[REMEDIATOR] Build failed: {e}")
+        vprint(f"[REMEDIATOR] Build failed: {e}")
         return False
 
-    # Print start to the terminal
-    print("[REMEDIATOR] Starting Juice Shop...")
+    vprint("[REMEDIATOR] Starting Juice Shop...")
     log_path = "/tmp/juice-shop-restart.log"
     log_file = open(log_path, "w")
     subprocess.Popen(
@@ -102,8 +100,7 @@ def restart_juice_shop(juice_shop_path, probe_url, timeout=90):
     )
 
     if not _wait_port_listening(3000, timeout=45):
-        # Print not listening to the terminal
-        print(f"[REMEDIATOR] Juice Shop did not bind to port 3000 (see {log_path})")
+        vprint(f"[REMEDIATOR] Juice Shop did not bind to port 3000 (see {log_path})")
         return False
 
     # Wait until the server answers HTTP
@@ -111,14 +108,12 @@ def restart_juice_shop(juice_shop_path, probe_url, timeout=90):
     while time.time() < deadline:
         try:
             urllib.request.urlopen(probe_url, timeout=3).close()
-            # Print success to the terminal
-            print("[REMEDIATOR] Juice Shop is back up")
+            vprint("[REMEDIATOR] Juice Shop is back up")
             return True
         except Exception:
             time.sleep(2)
 
-    # Print failure to the terminal
-    print(f"[REMEDIATOR] Juice Shop did not respond in time (see {log_path})")
+    vprint(f"[REMEDIATOR] Juice Shop did not respond in time (see {log_path})")
     return False
 
 def verify_fix(vuln, target_url, source_path=None, original_vulnerable_snippet=None):
@@ -132,15 +127,12 @@ def verify_fix(vuln, target_url, source_path=None, original_vulnerable_snippet=N
         try:
             current = source_path.read_text(encoding="utf-8")
             if original_vulnerable_snippet not in current:
-                # Print string-check success to the terminal
-                print("[REMEDIATOR] String check passed: vulnerable snippet removed")
+                vprint("[REMEDIATOR] String check passed: vulnerable snippet removed")
                 return True, "string check: vulnerable snippet no longer present"
             else:
-                # Print string-check miss to the terminal
-                print("[REMEDIATOR] String check: vulnerable snippet still present, falling back to tool scan")
+                vprint("[REMEDIATOR] String check: vulnerable snippet still present, falling back to tool scan")
         except Exception as e:
-            # Print string-check error to the terminal
-            print(f"[REMEDIATOR] String-check failed ({e}), falling back to tool scan")
+            vprint(f"[REMEDIATOR] String-check failed ({e}), falling back to tool scan")
 
     # Slow path: original tool re-scan
     run_tool, vulnerable_markers = VERIFY_TOOLS[vuln["tool"]]
@@ -170,17 +162,14 @@ def remediator_agent(state):
     # skip any vulnerabilities that are not high or critical severity, and log how many are being processed
     targets = [v for v in state.get("vulnerabilities", []) if isinstance(v, dict) and str(v.get("severity") or "").lower() in ("high", "critical")]
     state.update(log_event(state, "remediator", f"Processing {len(targets)} high/critical findings"))
-    # Print remediator start to the terminal
-    print("[REMEDIATOR] Starting remediator agent")
-    # Print high/critical count to the terminal
-    print(f"[REMEDIATOR] High/critical findings to process: {len(targets)}")
+    vprint("[REMEDIATOR] Starting remediator agent")
+    vprint(f"[REMEDIATOR] High/critical findings to process: {len(targets)}")
 
     system_prompt = llm_client.load_prompt("remediator_system.txt")
 
     # main loop checking each vulernability and applying the fix if possible
     for vuln in targets:
-        # Print current vulnerability to the terminal
-        print(f"[REMEDIATOR] Processing {vuln.get('type', 'unknown')} on {vuln.get('endpoint')} (file: {vuln.get('file_path')})")
+        vprint(f"[REMEDIATOR] Processing {vuln.get('type', 'unknown')} on {vuln.get('endpoint')} (file: {vuln.get('file_path')})")
 
         # a vulnerability missing required fields is skipped instead of crashing
         if not VULN_REQUIRED_KEYS <= vuln.keys():
@@ -210,8 +199,7 @@ def remediator_agent(state):
             user_content = f"Vulnerability:\n{json.dumps(vuln, indent = 2, default = str)}\n\nSource file ({vuln['file_path']}):\n{original_code}"
             proposal = llm_client.call_llm_with_retry(system_prompt, user_content, "remediator")
             state.update(log_decision(state, "remediator", f"{vuln.get('id')}: {proposal.get('explanation')}"))
-            # Print LLM proposal to the terminal
-            print(f"[REMEDIATOR] LLM proposed patch for {vuln.get('file_path')}")
+            vprint(f"[REMEDIATOR] LLM proposed patch for {vuln.get('file_path')}")
 
             # Validate
             if not REQUIRED_KEYS <= proposal.keys():
@@ -224,8 +212,7 @@ def remediator_agent(state):
             result["applied"] = True
             result["patch"] = {"before": proposal["before"], "after": proposal["after"], "explanation": proposal["explanation"]}
 
-            # Print restart start to the terminal
-            print("[REMEDIATOR] Applying patch and restarting Juice Shop...")
+            vprint("[REMEDIATOR] Applying patch and restarting Juice Shop...")
 
             if restart_juice_shop(juice_shop_path, target_url):
                 fixed, result["evidence"] = verify_fix(
@@ -238,8 +225,7 @@ def remediator_agent(state):
                 fixed, result["evidence"] = False, "app did not come back up"
             # record the result
             result["status"] = "resolved" if fixed else "failed_verification"
-            # Print verification result to the terminal
-            print(f"[REMEDIATOR] Verification result: {result['status']}")
+            vprint(f"[REMEDIATOR] Verification result: {result['status']}")
 
         except Exception as e:
             result["status"] = "error"
@@ -248,8 +234,7 @@ def remediator_agent(state):
 
         # Roll back anything applied but not verified
         if result["applied"] and result["status"] != "resolved":
-            # Print rollback to the terminal
-            print("[REMEDIATOR] Verification failed – rolling back changes")
+            vprint("[REMEDIATOR] Verification failed – rolling back changes")
             source_path.write_text(original_code, encoding = "utf-8")
             result["applied"] = False
             # catch and log any errors during the rollback restart
@@ -261,7 +246,6 @@ def remediator_agent(state):
         state.update(log_event(state, "remediator", f"{vuln.get('id')} -> {result['status']}"))
         remediations.append(result)
     # return the updated state with remediations, logs, decisions, errors, and a status indicating completion
-    # Print remediator finish summary to the terminal
-    print(f"[REMEDIATOR] Finished. Processed {len(remediations)} items")
+    vprint(f"[REMEDIATOR] Finished. Processed {len(remediations)} items")
     return {"remediations": remediations, "logs": state.get("logs", []), "decisions": state.get("decisions", []),
             "errors": state.get("errors", []), "status": "remediation_complete"}
