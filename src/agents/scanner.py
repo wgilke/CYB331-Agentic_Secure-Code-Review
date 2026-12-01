@@ -53,7 +53,7 @@ ENDPOINT_PARAMS = {
 }
 
 # Hard limit on how many tool calls the scanner may make
-MAX_ITERATIONS = 6
+MAX_ITERATIONS = 3
 
 def _filter_kwargs(func, params: dict) -> dict:
     """Only pass keyword arguments that the target function actually accepts."""
