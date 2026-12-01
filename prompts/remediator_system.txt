@@ -42,6 +42,8 @@ Output:
   "explanation": "The search term was concatenated into the LIKE clauses. Passing it as a bound parameter stops it from changing the query structure."
 }
 
+For SQL injection patches, copy the original query string character-for-character (including backticks and spacing) into "before". Do not reformat it.
+
 For File Upload findings on /file-upload:
 - The weak check is the checkFileType function in routes/fileUpload.ts.
 - It currently only uses allowedFileTypes for a challenge flag and always calls next().
