@@ -42,16 +42,6 @@ Output:
   "explanation": "The search term was concatenated into the LIKE clauses. Passing it as a bound parameter stops it from changing the query structure."
 }
 
-Example 3 — XSS from an unsafe sanitizer bypass:
-Input vulnerability: {"id": "VULN-003", "tool": "dalfox", "endpoint": "/#/search", "file_path": "frontend/src/app/search-result/search-result.component.ts", "severity": "high"}
-Output:
-{
-  "file_path": "frontend/src/app/search-result/search-result.component.ts",
-  "before": "this.searchValue = this.sanitizer.bypassSecurityTrustHtml(queryParam)",
-  "after": "this.searchValue = queryParam",
-  "explanation": "bypassSecurityTrustHtml marked user-controlled input as safe HTML. Assigning the plain string lets Angular escape it by default."
-}
-
 For File Upload findings on /file-upload:
 - The weak check is the allowedFileTypes array (or equivalent extension whitelist) in routes/fileUpload.ts.
 - Only modify that existing array or the extension check that already surrounds it.
