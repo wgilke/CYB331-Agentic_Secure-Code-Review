@@ -1,5 +1,6 @@
 import json
 import inspect
+import os
 
 from src.core.state import AgentState, log_event, log_decision, log_error
 from src.core.scope_guard import enforce_scope
@@ -7,6 +8,10 @@ from src.core.llm_client import call_llm_with_retry, load_prompt
 from src.tools.sqlmap_wrapper import run_sqlmap
 from src.tools.dalfox_wrapper import run_dalfox
 from src.tools.fuxploider_wrapper import run_fuxploider
+
+def vprint(msg: str):
+    if os.getenv("VERBOSE") == "1":
+        print(msg)
 
 # Available tools for scanning
 TOOL_MAP = {
@@ -76,8 +81,7 @@ def scanner_agent(state: AgentState) -> dict:
         current_state.update(change)
 
     record(log_event(current_state, agent, "Scanner started"))
-    # Print scanner start to the terminal
-    print("[SCANNER] Starting scanner agent")
+    vprint("[SCANNER] Starting scanner agent")
 
     # Validate that the target is a local Juice Shop instance
     try:
@@ -88,9 +92,8 @@ def scanner_agent(state: AgentState) -> dict:
         updates["status"] = "failed"
         return updates
 
-    # Print target and max iterations to the terminal
-    print(f"[SCANNER] Target: {target}")
-    print(f"[SCANNER] Max iterations: {MAX_ITERATIONS}")
+    vprint(f"[SCANNER] Target: {target}")
+    vprint(f"[SCANNER] Max iterations: {MAX_ITERATIONS}")
 
     # Load any findings that already exist in shared state
     findings = list(state.get("scan_findings", []))
@@ -99,8 +102,7 @@ def scanner_agent(state: AgentState) -> dict:
     system_prompt = load_prompt("scanner_system.txt")
 
     for iteration in range(1, MAX_ITERATIONS + 1):
-        # Print iteration start to the terminal
-        print(f"[SCANNER] Iteration {iteration}/{MAX_ITERATIONS} – asking LLM for next action...")
+        vprint(f"[SCANNER] Iteration {iteration}/{MAX_ITERATIONS} – asking LLM for next action...")
 
         # Build a brief summary of past findings for the LLM
         summary = []
@@ -145,13 +147,11 @@ def scanner_agent(state: AgentState) -> dict:
         tool_name = decision.get("tool") if decision else None
         endpoint = decision.get("endpoint") if decision else None
 
-        # Print decision to the terminal
-        print(f"[SCANNER] Decision: action={action}, tool={tool_name}, endpoint={endpoint}")
+        vprint(f"[SCANNER] Decision: action={action}, tool={tool_name}, endpoint={endpoint}")
 
         if action == "stop":
             record(log_event(current_state, agent, "Scanner decided to stop"))
-            # Print stop decision to the terminal
-            print("[SCANNER] LLM decided to stop scanning")
+            vprint("[SCANNER] LLM decided to stop scanning")
             break
 
         # Verify a valid tool/endpoint was chosen
@@ -159,8 +159,7 @@ def scanner_agent(state: AgentState) -> dict:
             record(log_error(current_state, agent, f"Invalid decision: {decision}"))
             continue
 
-        # Print tool run start to the terminal
-        print(f"[SCANNER] Running {tool_name} against {endpoint}...")
+        vprint(f"[SCANNER] Running {tool_name} against {endpoint}...")
 
         # Run the chosen tool on the chosen endpoint
         # Filter kwargs so tools only receive parameters they accept (avoids unexpected keyword errors)
@@ -184,8 +183,7 @@ def scanner_agent(state: AgentState) -> dict:
 
         # Check if the scan succeeded and log the result
         status = "SUCCESS" if result.get("success") else f"FAILED ({result.get('error')})"
-        # Print tool result to the terminal
-        print(f"[SCANNER] {tool_name} on {endpoint} → {status}")
+        vprint(f"[SCANNER] {tool_name} on {endpoint} → {status}")
 
         if result.get("success"):
             record(log_event(current_state, agent, f"{tool_name} on {endpoint} completed"))
@@ -195,8 +193,7 @@ def scanner_agent(state: AgentState) -> dict:
     # Log that the scanner agent has finished and update the shared state
     # Raw findings are left for the triage agent to parse and structure.
     record(log_event(current_state, agent, f"Scanner finished after {len(findings)} findings."))
-    # Print scanner finish summary to the terminal
-    print(f"[SCANNER] Finished. Total raw findings collected: {len(findings)}")
+    vprint(f"[SCANNER] Finished. Total raw findings collected: {len(findings)}")
     updates["status"] = "scan_complete"
     updates["scan_findings"] = findings
 
