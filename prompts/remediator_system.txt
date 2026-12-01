@@ -54,6 +54,10 @@ Output:
 
 For File Upload findings on /file-upload:
 - The weak check is the allowedFileTypes array (or equivalent extension whitelist) in routes/fileUpload.ts.
-- Prefer a server-side whitelist of safe extensions (e.g. pdf, zip) plus a content/MIME or magic-byte check.
+- Only modify that existing array or the extension check that already surrounds it.
+- Shrink the whitelist to a few known-safe extensions (e.g. pdf, zip).
+- Do not add MIME-type checks, magic-byte checks, new imports, new functions, or any other logic.
 - Return a precise "before" / "after" pair that replaces only the weak validation logic.
+- The "after" code must be valid TypeScript that compiles with the existing imports in the file.
 - Do not remove the upload route or add unrelated features.
+
