@@ -49,8 +49,11 @@ def run_fuxploider(target_url: str, endpoint: str) -> Dict[str, Any]:
         )
         success = result.returncode == 0
         error = None
-        stdout = result.stdout
-        stderr = result.stderr
+        stdout = result.stdout or ""
+        stderr = result.stderr or ""
+        text = (stdout + stderr).lower()
+        # Success if exit code is 0 or the detection summary can be found.
+        success = result.returncode == 0 or "are valid" in text or "tried" in text
         returncode = result.returncode
     # Handle if fuxploider times out before completion
     except subprocess.TimeoutExpired as e:
