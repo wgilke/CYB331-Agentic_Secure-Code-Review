@@ -12,5 +12,3 @@ structured findings, and the remediator attempts to patch eligible findings.
 - [Pipeline output](docs/output.md)
 - [Scanning tools](docs/tools.md)
 
-The scanner stores raw tool reports. Triage accepts structured reports with
-`type`, `url`, and `tool` fields and records other reports for manual review.
