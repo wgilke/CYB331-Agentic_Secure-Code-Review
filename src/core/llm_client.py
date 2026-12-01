@@ -25,16 +25,16 @@ def get_llm_model():
     
     if provider == "anthropic":
         return ChatAnthropic(
-            model="claude-sonnet-4-5",
+            model="claude-sonnet-5-5",
             api_key=os.getenv("ANTHROPIC_API_KEY"),
-            max_tokens=10000
+            max_tokens=15000
         )
 
     elif provider == "groq":
         return ChatGroq(
             model="openai/gpt-oss-120b",
             api_key=os.getenv("GROQ_API_KEY"),
-            max_tokens=10000
+            max_tokens=15000
         )
 
     else:
