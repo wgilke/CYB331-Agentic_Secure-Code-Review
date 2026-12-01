@@ -43,11 +43,21 @@ Output:
 }
 
 For File Upload findings on /file-upload:
-- The weak check is the allowedFileTypes array (or equivalent extension whitelist) in routes/fileUpload.ts.
-- Only modify that existing array or the extension check that already surrounds it.
-- Shrink the whitelist to a few known-safe extensions (e.g. pdf, zip).
-- Do not add MIME-type checks, magic-byte checks, new imports, new functions, or any other logic.
-- Return a precise "before" / "after" pair that replaces only the weak validation logic.
-- The "after" code must be valid TypeScript that compiles with the existing imports in the file.
+- The weak check is the checkFileType function in routes/fileUpload.ts.
+- It currently only uses allowedFileTypes for a challenge flag and always calls next().
+- The fix must actually reject non-whitelisted extensions (return early with a 400).
+- Shrink the whitelist to a few known-safe extensions (pdf, zip).
+- Do not add new imports, MIME checks, or magic-byte logic.
+- Return a precise "before" / "after" pair that replaces the whole checkFileType function.
+- The "after" code must be valid TypeScript that compiles with the existing imports.
 - Do not remove the upload route or add unrelated features.
 
+Example 3 — Unrestricted file upload on /file-upload:
+Input vulnerability: {"id": "VULN-003", "tool": "fuxploider", "endpoint": "/file-upload", "file_path": "routes/fileUpload.ts", "severity": "high"}
+Output:
+{
+  "file_path": "routes/fileUpload.ts",
+  "before": "function checkFileType ({ file }: Request, res: Response, next: NextFunction) {\n  const fileType = file?.originalname.substr(file.originalname.lastIndexOf('.') + 1).toLowerCase()\n  const allowedFileTypes = ['pdf', 'xml', 'zip', 'yml', 'yaml']\n  challengeUtils.solveIf(challenges.uploadTypeChallenge, () => {\n    return !fileType || !allowedFileTypes.includes(fileType)\n  })\n  next()\n}",
+  "after": "function checkFileType ({ file }: Request, res: Response, next: NextFunction) {\n  const fileType = file?.originalname.substr(file.originalname.lastIndexOf('.') + 1).toLowerCase()\n  const allowedFileTypes = ['pdf', 'zip']\n  if (!fileType || !allowedFileTypes.includes(fileType)) {\n    res.status(400).json({ error: 'File type not allowed' })\n    return\n  }\n  next()\n}",
+  "explanation": "The original function only used the whitelist for a challenge check and always called next(). The patch enforces a tight allow-list and rejects other extensions with a 400 before continuing."
+}
