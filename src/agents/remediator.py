@@ -16,7 +16,7 @@ from src.agents.scanner import ENDPOINT_PARAMS
 from src.core import llm_client
 #use the shared logging helpers
 from src.core.state import log_event, log_decision, log_error
-from src.tools import dalfox_wrapper, sqlmap_wrapper
+from src.tools import dalfox_wrapper, sqlmap_wrapper, fuxploider_wrapper
 
 REQUIRED_KEYS = {"file_path", "before", "after", "explanation"}
 VULN_REQUIRED_KEYS = {"tool", "endpoint", "file_path"}
@@ -25,6 +25,7 @@ VULN_REQUIRED_KEYS = {"tool", "endpoint", "file_path"}
 VERIFY_TOOLS = {
     "sqlmap": (sqlmap_wrapper.run_sqlmap, ["is vulnerable", "identified the following injection point"]),
     "dalfox": (dalfox_wrapper.run_dalfox, ["[poc]", "[v]"]),
+    "fuxploider": (fuxploider_wrapper.run_fuxploider, ["are valid", "tried"]),
 }
 
 def _port_pids(port: int = 3000):
